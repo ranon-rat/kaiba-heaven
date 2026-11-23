@@ -57,27 +57,27 @@ func GetMusicThumbnailFilename(extractor, title string, id uuid.UUID) (string, s
 // this returns music_path url_path
 // if you dont define the title it will by default use the title of the video
 // that was set in the platform
-func Download(link, title string) (string, string, error) {
+func Download(link, title string) (string, string, string, error) {
 	downloader, id := StartDownloader(title)
 	fmt.Println(id)
 	res, err := downloader.Run(context.TODO(), link)
 	if err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
 	infos, err := res.GetExtractedInfo()
 	if err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
 	if len(infos) < 1 {
-		return "", "", errors.New("no information available?")
+		return "", "", "", errors.New("no information available?")
 	}
 	info := *infos[0]
 
 	if info.Title == nil {
-		return "", "", errors.New("Title not defined")
+		return "", "", "", errors.New("Title not defined")
 	}
 	if info.Extractor == nil {
-		return "", "", errors.New("Extractor not defined")
+		return "", "", "", errors.New("Extractor not defined")
 	}
 
 	fmt.Println(info)
@@ -86,6 +86,6 @@ func Download(link, title string) (string, string, error) {
 	}
 	extractor := *info.Extractor
 	music, thumbnail := GetMusicThumbnailFilename(extractor, title, id)
-	return music, thumbnail, nil
+	return title, music, thumbnail, nil
 
 }

@@ -68,7 +68,7 @@ CREATE TABLE IF NOT EXISTS categories_or_keyword (
 CREATE TABLE IF NOT EXISTS music (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     -- just basic information that we could extract from the video :)_
-    Video_URL TEXT NOT NULL UNIQUE,
+    original_url TEXT NOT NULL UNIQUE,
     Music_url TEXT NOT NULL,
     Thumbnail_url TEXT NOT NULL,
     -- what if i can select the title of the song
@@ -76,8 +76,8 @@ CREATE TABLE IF NOT EXISTS music (
     Subtitle TEXT NOT NULL,
     Description TEXT NOT NULL,
   
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    created_at TIMESTAMP not null DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP not null DEFAULT CURRENT_TIMESTAMP,
 
     created_by INT,
     updated_by INT,
@@ -94,10 +94,13 @@ CREATE TABLE IF NOT EXISTS music_categories_or_keywords (
     UNIQUE(music_id, category_or_keyword_id)
 );
 -- how it sounds and other things
+-- shouldnt be updated
 CREATE TABLE IF NOT EXISTS music_comments (
+    id INT PRIMARY KEY AUTOINCREMENT,
     content TEXT NOT NULL DEFAULT '',
     user_id INT,
     music_id INT NOT NULL,
+    created_at TIMESTAMP NOT NULL default CURRENT_TIMESTAMP
     FOREIGN KEY (music_id) REFERENCES music(id) ON DELETE CASCADE,
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
 );
@@ -127,6 +130,7 @@ CREATE TABLE IF NOT EXISTS already_listened (
     music_id INT NOT NULL,
     user_id INT NOT NULL,
     finished BOOLEAN NOT NULL DEFAULT FALSE,
+    liked BOOLEAN  DEFAULT NULL,
     -- just save the second in which a person stopped here
     -- (the frontend will be AI generated)
     FOREIGN KEY (music_id) REFERENCES music(id) ON DELETE CASCADE,

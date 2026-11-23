@@ -2,6 +2,8 @@ module github.com/ranon-rat/kaiba-heaven
 
 go 1.27.3
 
+require golang.org/x/sync v0.25.0
+
 require (
 	github.com/ProtonMail/go-crypto v1.5.2 // indirect
 	github.com/cloudflare/circl v1.6.5 // indirect

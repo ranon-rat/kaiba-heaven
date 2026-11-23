@@ -5,7 +5,7 @@
   - [*] db
   - [*] cache
 - [_] Music
-  - [_] db
+  - [*] db
   - [_] routes
 - [_] Playlist
   - [_] db

@@ -137,6 +137,7 @@ func (u *UserDB) SearchUsers(searchQueries *users.SearchUser) ([]users.User, err
 		args := append(args, *searchQueries.Disable)
 		queryParts = append(queryParts, fmt.Sprintf(" u.disabled_user=?%d", len(args)))
 	}
+	queryParts = append(queryParts, where)
 	queryParts = append(queryParts, "ORDER BY")
 	switch searchQueries.OrderBy {
 	case users.ByUpdatedAt:
@@ -151,8 +152,6 @@ func (u *UserDB) SearchUsers(searchQueries *users.SearchUser) ([]users.User, err
 		ascDesc = "ASC"
 	}
 	queryParts = append(queryParts, ascDesc)
-
-	queryParts = append(queryParts, where)
 	queryParts = append(queryParts, fmt.Sprintf(" LIMIT %d OFFSET %d",
 		consts.LimitElements,
 		(searchQueries.Page-1)*consts.LimitElements))

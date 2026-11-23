@@ -1,0 +1,31 @@
+package main
+
+import (
+	"log"
+
+	"github.com/ranon-rat/kaiba-heaven/src/cache"
+	"github.com/ranon-rat/kaiba-heaven/src/db"
+	catkeyDB "github.com/ranon-rat/kaiba-heaven/src/db/catkey"
+	passwordResetDB "github.com/ranon-rat/kaiba-heaven/src/db/passwordReset"
+	usersDB "github.com/ranon-rat/kaiba-heaven/src/db/users"
+	"github.com/ranon-rat/kaiba-heaven/src/domain"
+	"github.com/ranon-rat/kaiba-heaven/src/router"
+	"github.com/ranon-rat/kaiba-heaven/src/services/download"
+)
+
+func main() {
+	var repos domain.Repositories
+	db.Setup()
+	download.Setup()
+	var err error
+	repos.UsersDB = usersDB.NewUserDB(db.DB)
+	repos.PasswordResetDB = passwordResetDB.NewPasswordResetRepo(db.DB)
+	repos.UsersCache = cache.NewUserCache(&repos)
+	repos.BannedSessions = cache.NewBannedSession(&repos)
+	repos.CatKeyDB = catkeyDB.NewCatKeyDB(db.DB)
+	repos.CatKeyCache, err = cache.NewCatKeyCache(&repos)
+	if err != nil {
+		log.Panic(err)
+	}
+	log.Println(router.Setup(&repos))
+}

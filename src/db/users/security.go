@@ -1,0 +1,86 @@
+package usersDB
+
+import (
+	"fmt"
+
+	"github.com/ranon-rat/kaiba-heaven/src/domain/consts"
+	"github.com/ranon-rat/kaiba-heaven/src/domain/users"
+	"golang.org/x/crypto/bcrypt"
+)
+
+// ChangeHashedPassword implements [users.RepoDB].
+func (u *UserDB) ChangeHashedPassword(updatedBy int, userID int, hash string) error {
+	query := `
+	UPDATE users u
+	SET
+		u.updated_by=?1
+		u.hashed_password=?2
+	
+	WHERE 
+		u.id=?3
+	`
+
+	_, err := u.DB.Exec(query, updatedBy, hash, userID)
+	return err
+}
+
+// ChangePassword implements [users.RepoDB].
+func (u *UserDB) ChangePassword(updatedBy int, userID int, password string) error {
+	hashed, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return err
+	}
+	return u.ChangeHashedPassword(updatedBy, userID, string(hashed))
+}
+
+// GetHashedPasswordByUsername implements [users.RepoDB].
+func (u *UserDB) GetHashedPasswordByUsername(username string) (*users.GetHashedPasswordResponse, error) {
+	query := `SELECT` + basicSelectColumns + " , u.hashed_password FROM users u WHERE u.username=?1"
+	out := new(users.GetHashedPasswordResponse)
+	if err := u.DB.Get(out, query, username); err != nil {
+		return nil, err
+	}
+	return out, nil
+
+}
+
+// UpdateLastLogin implements [users.RepoDB].
+func (u *UserDB) UpdateLastLogin(id int) error {
+	query := `
+	UPDATE users u
+	SET u.last_login=CURRENT_TIMESTAMP
+	WHERE u.id=?1
+	`
+	_, err := u.DB.Exec(query, id)
+	return err
+}
+
+// DeleteOldSessions implements [users.RepoDB].
+func (u *UserDB) DeleteOldSessions() error {
+
+	query := fmt.Sprintf(`
+		DELETE FROM 
+			banned_sessions 
+		WHERE 
+			created_at< (datetime('now', '-%d hour'))`,
+		int(consts.LastingSession.Hours()))
+	_, err := u.DB.Exec(query)
+	return err
+}
+
+// GetAllBannedSessions implements [users.RepoDB].
+func (u *UserDB) GetAllBannedSessions() ([]users.BannedSession, error) {
+	query := `SELECT * FROM banned_sessions`
+	out := []users.BannedSession{}
+	if err := u.DB.Select(out, query); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (u *UserDB) BanSession(id string) error {
+	query := `INSERT INTO banned_sessions (session)
+		VALUES (?1)`
+	_, err := u.DB.Exec(query, id)
+	return err
+}

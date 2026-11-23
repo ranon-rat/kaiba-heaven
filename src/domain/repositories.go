@@ -1,0 +1,16 @@
+package domain
+
+import (
+	"github.com/ranon-rat/kaiba-heaven/src/domain/catkey"
+	"github.com/ranon-rat/kaiba-heaven/src/domain/passwordReset"
+	"github.com/ranon-rat/kaiba-heaven/src/domain/users"
+)
+
+type Repositories struct {
+	UsersDB         users.RepoDB
+	UsersCache      users.UserCache
+	BannedSessions  users.BannedSessionsCache
+	PasswordResetDB passwordReset.RepoDB
+	CatKeyDB        catkey.RepoDB
+	CatKeyCache     catkey.CatKeyCache
+}

@@ -1,0 +1,6 @@
+.env.local
+bin/
+*.js
+files/
+videos/
+static/vendor/

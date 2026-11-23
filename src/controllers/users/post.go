@@ -1,0 +1,239 @@
+package usersC
+
+import (
+	"fmt"
+
+	"github.com/gofiber/fiber/v3"
+	"github.com/ranon-rat/kaiba-heaven/src/domain/roles"
+	"github.com/ranon-rat/kaiba-heaven/src/domain/users"
+	globalsH "github.com/ranon-rat/kaiba-heaven/src/helpers/globals"
+)
+
+// [POST] /users/new-user
+// this posts a new user
+func PostUser(c fiber.Ctx) error {
+	requestingUser, _ := globalsH.GetUser(c)
+	var newUser users.NewUser
+	if err := c.Bind().Body(&newUser); err != nil {
+		return globalsH.ParsingError(c, err)
+	}
+	if err := validate.Struct(newUser); err != nil {
+		return globalsH.ParsingError(c, err)
+	}
+	newUser.AddedBy = &requestingUser.ID
+	switch requestingUser.RoleID {
+	case roles.RoleAdmin:
+		if newUser.RoleID != roles.RoleNormal {
+			return globalsH.ManageErrors(c,
+				fiber.StatusBadRequest, "what the fuck are you trying to do?", nil)
+		}
+		fallthrough
+	case roles.RoleSuperAdmin:
+		// here i should upload the image
+		bannerURLs, err := local.Save(c, newUser.ProfileBannerUploads)
+		if err != nil {
+			local.DeleteURLs(bannerURLs)
+			return globalsH.ManageErrors(c,
+				fiber.StatusInternalServerError, "internal server error", err)
+		}
+		pfps, err := local.Save(c, newUser.ProfilePictureUploads)
+		if err != nil {
+			local.DeleteURLs(bannerURLs)
+			local.DeleteURLs(pfps)
+			return globalsH.ManageErrors(c,
+				fiber.StatusInternalServerError, "internal server error", err)
+		}
+		newUser.ProfileBannerURL = &bannerURLs[0]
+		newUser.ProfilePictureURL = &pfps[0]
+
+		id, err := uDB.InsertUser(&newUser)
+		if err != nil {
+			local.DeleteURLs(bannerURLs)
+			local.DeleteURLs(pfps)
+			return globalsH.ManageErrors(c,
+				fiber.StatusInternalServerError, "internal server error", err)
+		}
+		return c.JSON(fiber.Map{
+			"id": id,
+		})
+	default:
+		return globalsH.ManageErrors(c,
+			fiber.StatusBadRequest, "how the fuck did you got access to this?", nil)
+	}
+
+}
+
+// [PUT] /users/password-change
+// this changes the password
+func PostPasswordChange(c fiber.Ctx) error {
+	var passwordChange users.PasswordChange
+	if err := c.Bind().Body(passwordChange); err != nil {
+		return globalsH.ParsingError(c, err)
+	}
+
+	requestingUser, _ := globalsH.GetUser(c)
+
+	userToChange, err := uDB.GetUserBasicInfo(passwordChange.UserID)
+	if err != nil {
+		return globalsH.ErrorDB(c, err)
+	}
+	badUser := func() error {
+		return globalsH.ManageErrors(c, fiber.StatusUnauthorized, "The fuck are you trying to do?", nil)
+	}
+	switch requestingUser.RoleID {
+	case roles.RoleNormal:
+		if requestingUser.ID != userToChange.ID {
+			return badUser()
+		}
+		fallthrough
+	case roles.RoleAdmin:
+		if userToChange.RoleID == roles.RoleNormal {
+			goto gotoNext
+		}
+		if userToChange.ID == requestingUser.ID {
+			goto gotoNext
+		}
+		return badUser()
+	gotoNext:
+		fallthrough
+	case roles.RoleSuperAdmin:
+		err := uDB.ChangePassword(requestingUser.ID, passwordChange.UserID, passwordChange.NewPassword)
+		if err != nil {
+			return globalsH.ManageErrors(c,
+				fiber.StatusInternalServerError, "internal server error", err)
+		}
+		uCache.Delete(requestingUser.ID)
+	}
+	return c.JSON(fiber.Map{"message": "done"})
+}
+
+// [PUT] /users/individual
+// superadmin can update everyone(cannot change his own role
+// admin can only update normal users, they cannot update their roles
+// normals can update only themselves
+func PutUpdateUser(c fiber.Ctx) error {
+	var updateUser users.UpdateUser
+	if err := c.Bind().Body(&updateUser); err != nil {
+		return globalsH.ParsingError(c, err)
+	}
+	if err := validate.Struct(updateUser); err != nil {
+		return globalsH.ParsingError(c, err)
+	}
+	requestingUser, _ := globalsH.GetUser(c)
+	userToChange, err := uDB.GetUserByID(updateUser.ID)
+	if err != nil {
+		return globalsH.ErrorDB(c, err)
+	}
+	updateUser.UpdatedBy = &requestingUser.ID
+	fmt.Println(userToChange)
+	badUser := func() error {
+		return globalsH.ManageErrors(c, fiber.StatusUnauthorized, "The fuck are you trying to do?", nil)
+	}
+	switch requestingUser.RoleID {
+	case roles.RoleNormal:
+		if userToChange.ID != requestingUser.ID {
+			return badUser()
+		}
+		fallthrough
+	case roles.RoleAdmin:
+		if updateUser.RoleID != userToChange.RoleID {
+			return badUser()
+		}
+		if userToChange.RoleID != roles.RoleNormal {
+			return badUser()
+		}
+		fallthrough
+	case roles.RoleSuperAdmin:
+		if requestingUser.ID == updateUser.ID && updateUser.RoleID != userToChange.RoleID {
+			// you cannot change your own role
+			return badUser()
+		}
+		bannerURLs, err := local.Save(c, updateUser.ProfileBannerUploads)
+		if err != nil {
+			local.DeleteURLs(bannerURLs)
+			return globalsH.ManageErrors(c,
+				fiber.StatusInternalServerError, "internal server error", err)
+		}
+		pfps, err := local.Save(c, updateUser.ProfilePictureUploads)
+		if err != nil {
+			local.DeleteURLs(bannerURLs)
+			local.DeleteURLs(pfps)
+			return globalsH.ManageErrors(c,
+				fiber.StatusInternalServerError, "internal server error", err)
+		}
+
+		updateUser.ProfileBannerURL = &bannerURLs[0]
+		updateUser.ProfilePictureURL = &pfps[0]
+
+		err = uDB.UpdateUser(&updateUser)
+		if err != nil {
+			local.DeleteURLs(bannerURLs)
+			local.DeleteURLs(pfps)
+			return globalsH.ManageErrors(c,
+				fiber.StatusInternalServerError, "internal server error", err)
+		}
+		if userToChange.ProfileBannerURL != nil {
+			local.DeleteURLs([]string{*userToChange.ProfileBannerURL})
+		}
+		if userToChange.ProfilePictureURL != nil {
+			local.DeleteURLs([]string{*userToChange.ProfilePictureURL})
+		}
+
+		return c.JSON(fiber.Map{
+			"message": "done",
+		})
+	default:
+		return globalsH.ManageErrors(c,
+			fiber.StatusBadRequest, "how the fuck did you got access to this?", nil)
+	}
+}
+
+// [POST] /disable
+// this can either reactivate or not a user
+// it depends on what it was selected
+// superadmins can apply this with everyone except for themselves
+// NO NORMAL HERE
+func PostDisableUser(c fiber.Ctx) error {
+	var disableUser users.DisableUser
+	if err := c.Bind().Body(&disableUser); err != nil {
+		return globalsH.ParsingError(c, err)
+	}
+	requestingUser, _ := globalsH.GetUser(c)
+	userToDisable, err := uDB.GetUserByID(disableUser.ID)
+	if err != nil {
+		return globalsH.ErrorDB(c, err)
+	}
+	if userToDisable.DisableUser == disableUser.DisableUser {
+		return c.JSON(fiber.Map{
+			"message": "done",
+		})
+	}
+	badUser := func() error {
+		return globalsH.ManageErrors(c, fiber.StatusUnauthorized, "the fuck are you trying to do", nil)
+	}
+	disableUser.DisableBy = &requestingUser.ID
+	switch requestingUser.RoleID {
+	case roles.RoleAdmin:
+		if userToDisable.RoleID != roles.RoleNormal {
+			return badUser()
+		}
+		fallthrough
+	case roles.RoleSuperAdmin:
+		if userToDisable.ID == requestingUser.ID {
+			return badUser()
+		}
+		if err := uDB.DisableUser(&disableUser); err != nil {
+			return globalsH.ErrorDB(c, err)
+		}
+
+		uCache.Delete(disableUser.ID)
+
+		return c.JSON(fiber.Map{
+			"message": "done",
+		})
+	default:
+		return globalsH.ManageErrors(c,
+			fiber.StatusBadRequest, "how the fuck did you got access to this?", nil)
+
+	}
+}

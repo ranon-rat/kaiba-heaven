@@ -1,0 +1,79 @@
+package public
+
+import (
+	"time"
+	"uuid"
+
+	"github.com/gofiber/fiber/v3"
+	"github.com/golang-jwt/jwt/v5"
+	"github.com/ranon-rat/kaiba-heaven/src/domain/consts"
+	"github.com/ranon-rat/kaiba-heaven/src/domain/passwordReset"
+	"github.com/ranon-rat/kaiba-heaven/src/domain/users"
+	globalsH "github.com/ranon-rat/kaiba-heaven/src/helpers/globals"
+	"golang.org/x/crypto/bcrypt"
+)
+
+func PostLogin(c fiber.Ctx) error {
+	var login users.Login
+	if err := c.Bind().Body(&login); err != nil {
+		return globalsH.ParsingError(c, err)
+	}
+
+	h, err := uDB.GetHashedPasswordByUsername(login.Username)
+	if err != nil {
+		return globalsH.ErrorDB(c, err)
+	}
+	if h.DisableUser {
+		return globalsH.ManageErrors(c,
+			fiber.StatusUnauthorized, "disabled user", nil)
+	}
+	if bcrypt.CompareHashAndPassword([]byte(h.HashedPassword), []byte(login.Password)) != nil {
+		return globalsH.ManageErrors(c,
+			fiber.StatusBadRequest, "password is not valid", nil)
+	}
+	tokenstr, err := jwt.NewWithClaims(jwt.SigningMethodHS256, users.AccountJWT{
+		ExpiresAt:     jwt.NewNumericDate(time.Now().Add(2 * time.Minute)),
+		IssuedAt:      jwt.NewNumericDate(time.Now()),
+		SessionID:     uuid.NewV7(),
+		BasicUserInfo: h.BasicUserInfo,
+	}).SignedString([]byte(consts.Signature))
+
+	if err != nil {
+		return globalsH.ErrorDB(c, err)
+	}
+	if err := uDB.UpdateLastLogin(h.ID); err != nil {
+		return globalsH.ErrorDB(c, err)
+	}
+	return c.Status(fiber.StatusOK).JSON(fiber.Map{
+		"token": tokenstr,
+	})
+}
+
+func DeleteUnlog(c fiber.Ctx) error {
+
+	user, _ := globalsH.GetAccountJWT(c)
+	bannedSessionsCache.Set(user.SessionID.String())
+	return c.Status(fiber.StatusOK).JSON(fiber.Map{
+		"message": "done",
+	})
+}
+
+func PostPasswordReset(c fiber.Ctx) error {
+	var passReset passwordReset.InsertPasswordReset
+	if err := c.Bind().Body(&passReset); err != nil {
+		return globalsH.ParsingError(c, err)
+	}
+
+	if err := prDB.InsertPasswordReset(&passReset); err != nil {
+		return globalsH.ErrorDB(c, err)
+	}
+	return c.Status(fiber.StatusOK).JSON(fiber.Map{
+		"message": "ok",
+	})
+
+}
+
+func GetMe(c fiber.Ctx) error {
+	user, _ := globalsH.GetUser(c)
+	return c.Status(fiber.StatusOK).JSON(user)
+}

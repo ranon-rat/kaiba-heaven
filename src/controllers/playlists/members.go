@@ -17,7 +17,7 @@ func PostNewMember(c fiber.Ctx) error {
 		return globalsH.ErrorDB(c, err)
 	}
 	currentUser, _ := globalsH.GetUser(c)
-	if currentUser.ID != playlist.CreatedBy {
+	if playlist.CreatedBy == nil || currentUser.ID != *playlist.CreatedBy {
 		return globalsH.ManageErrors(c, fiber.StatusUnauthorized, "what the fuck are you doing?", err)
 	}
 
@@ -40,7 +40,7 @@ func DeleteMember(c fiber.Ctx) error {
 		return globalsH.ErrorDB(c, err)
 	}
 	currentUser, _ := globalsH.GetUser(c)
-	if currentUser.ID != playlist.CreatedBy {
+	if playlist.CreatedBy == nil || currentUser.ID != *playlist.CreatedBy {
 		return globalsH.ManageErrors(c, fiber.StatusUnauthorized, "what the fuck are you doing?", err)
 	}
 

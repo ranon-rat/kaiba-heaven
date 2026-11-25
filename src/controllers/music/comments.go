@@ -6,6 +6,7 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/ranon-rat/kaiba-heaven/src/domain/music"
 	"github.com/ranon-rat/kaiba-heaven/src/domain/roles"
+	"github.com/ranon-rat/kaiba-heaven/src/domain/users"
 	globalsH "github.com/ranon-rat/kaiba-heaven/src/helpers/globals"
 )
 
@@ -18,6 +19,8 @@ func PostNewComment(c fiber.Ctx) error {
 	if err := validate.Struct(comment); err != nil {
 		return globalsH.ParsingError(c, err)
 	}
+	currentUser, _ := globalsH.GetUser(c)
+	comment.UserID = &currentUser.ID
 	if err := mDB.NewComment(comment); err != nil {
 		return globalsH.ErrorDB(c, err)
 	}
@@ -37,24 +40,27 @@ func DeleteMusicComment(c fiber.Ctx) error {
 	if err != nil {
 		return globalsH.ErrorDB(c, err)
 	}
-	commentor, err := uDB.GetUserBasicInfo(commentID)
-	if err != nil {
-		return globalsH.ErrorDB(c, err)
+	var commentor *users.BasicUserInfo
+	if comment.UserID != nil {
+		commentor, err = uDB.GetUserBasicInfo(*comment.UserID)
+		if err != nil {
+			return globalsH.ErrorDB(c, err)
+		}
 	}
 	badUser := func() error {
 		return globalsH.ManageErrors(c, fiber.StatusUnauthorized, "what the fuck are you doing?", nil)
 	}
 	switch currentUser.RoleID {
 	case roles.RoleNormal:
-		if currentUser.ID != *comment.UserID {
+		if comment.UserID == nil || currentUser.ID != *comment.UserID {
 			return badUser()
 		}
 		fallthrough
 	case roles.RoleAdmin:
-		if currentUser.ID == *comment.UserID {
+		if comment.UserID != nil && currentUser.ID == *comment.UserID {
 			goto allGood
 		}
-		if commentor.RoleID == roles.RoleNormal {
+		if commentor == nil || commentor.RoleID == roles.RoleNormal {
 			goto allGood
 		}
 		return badUser()

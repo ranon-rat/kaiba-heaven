@@ -31,7 +31,7 @@ type Post struct {
 	Keywords          *string    `json:"keywords" db:"keywords"`
 	Categories        *string    `json:"categories" db:"categories"`
 	CreatedAt         *time.Time `json:"created_at" db:"created_at"`
-	UpdatedAt         *time.Time `json:"updated" db:"updated"`
+	UpdatedAt         *time.Time `json:"updated" db:"updated_at"`
 }
 
 type SetCatKey struct {
@@ -47,6 +47,7 @@ type NewComment struct {
 }
 
 type Comment struct {
+	ID int `json:"id" db:"id"`
 	NewComment
 	CreatedAt time.Time `json:"created_at" db:"created_at"`
 	Username  *string   `json:"username" db:"username"`

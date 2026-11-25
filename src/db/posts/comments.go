@@ -26,10 +26,10 @@ func (p *PostDB) DeleteComment(commentID int) error {
 }
 
 var BaseCommentSelector = `SELECT 
-		pc.id,
+		pc.id AS id,
 		pc.user_id,
 		pc.post_id,
-		pc.content
+		pc.content,
 		u.username
 	FROM posts_comments pc
 	LEFT JOIN users u ON u.id=pc.user_id`
@@ -52,7 +52,7 @@ func (p *PostDB) GetCommentsByPostID(id int) ([]posts.Comment, error) {
 	WHERE pc.post_id=?1
 	`
 	out := []posts.Comment{}
-	if err := p.db.Select(out, query, id); err != nil {
+	if err := p.db.Select(&out, query, id); err != nil {
 		return nil, err
 	}
 	return out, nil

@@ -60,6 +60,7 @@ type NewComment struct {
 }
 
 type Comment struct {
+	ID int `json:"id" db:"id"`
 	NewComment
 	CreatedAt time.Time `json:"created_at" db:"created_at"`
 	Username  *string   `json:"username" db:"username"`

@@ -52,6 +52,9 @@ func DeleteComment(c fiber.Ctx) error {
 
 	currentUser, _ := globalsH.GetUser(c)
 	commentToChange, err := pDB.GetCommentByID(id)
+	if err != nil {
+		return globalsH.ErrorDB(c, err)
+	}
 	var otherUser *users.BasicUserInfo
 	if commentToChange.UserID != nil {
 		otherUser, err = uDB.GetUserBasicInfo(*commentToChange.UserID)

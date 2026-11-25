@@ -11,13 +11,15 @@ import (
 // ChangeHashedPassword implements [users.RepoDB].
 func (u *UserDB) ChangeHashedPassword(updatedBy int, userID int, hash string) error {
 	query := `
-	UPDATE users u
+	UPDATE users
 	SET
-		u.updated_by=?1
-		u.hashed_password=?2
+		updated_by=?1,
+		hashed_password=?2,
+		valid_number=valid_number+1,
+		updated_at=CURRENT_TIMESTAMP
 	
 	WHERE 
-		u.id=?3
+		id=?3
 	`
 
 	_, err := u.DB.Exec(query, updatedBy, hash, userID)
@@ -47,9 +49,9 @@ func (u *UserDB) GetHashedPasswordByUsername(username string) (*users.GetHashedP
 // UpdateLastLogin implements [users.RepoDB].
 func (u *UserDB) UpdateLastLogin(id int) error {
 	query := `
-	UPDATE users u
-	SET u.last_login=CURRENT_TIMESTAMP
-	WHERE u.id=?1
+	UPDATE users
+	SET last_login=CURRENT_TIMESTAMP
+	WHERE id=?1
 	`
 	_, err := u.DB.Exec(query, id)
 	return err
@@ -72,7 +74,7 @@ func (u *UserDB) DeleteOldSessions() error {
 func (u *UserDB) GetAllBannedSessions() ([]users.BannedSession, error) {
 	query := `SELECT * FROM banned_sessions`
 	out := []users.BannedSession{}
-	if err := u.DB.Select(out, query); err != nil {
+	if err := u.DB.Select(&out, query); err != nil {
 		return nil, err
 	}
 	return out, nil

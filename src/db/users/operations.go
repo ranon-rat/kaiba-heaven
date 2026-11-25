@@ -30,14 +30,14 @@ func (u *UserDB) InsertUser(newUser *users.NewUser) (int, error) {
 		added_by,
 		updated_by
 	)
-	VALUE (
+	VALUES (
 		:role_id,
 		:username,
 		:name,
 		:profile_picture_url,
 		:profile_banner_url,
 		:hashed_password,
-		:hashed_password,
+		:valid_number,
 		:added_by,
 		:updated_by
 	)
@@ -46,7 +46,7 @@ func (u *UserDB) InsertUser(newUser *users.NewUser) (int, error) {
 
 	rows, err := u.DB.NamedQuery(query, newUser)
 	if err != nil {
-		return 0, nil
+		return 0, err
 	}
 	defer rows.Close()
 	var id int
@@ -76,7 +76,7 @@ var userSelectionColumns = `
 	u.profile_picture_url,
 	u.profile_banner_url,
 	u.added_by,
-	u.updated_by
+	u.updated_by,
 	u.disabled_user,
 	u.disabled_at,
 	u.disabled_description,
@@ -85,9 +85,9 @@ var userSelectionColumns = `
 	u.created_at,
 	u.updated_at,
 	r.name as role_name,
-	a_by.username as added_by_username
+	a_by.username as added_by_username,
 	u_by.username as updated_by_username,
-	d_by.username as updated_by_username
+	d_by.username as disable_by_username
 `
 
 var baseUserSelect = `SELECT` +
@@ -127,15 +127,15 @@ func (u *UserDB) SearchUsers(searchQueries *users.SearchUser) ([]users.User, err
 	where := "WHERE 1=1"
 	if searchQueries.Search != "" {
 		args = append(args, searchQueries.Search)
-		queryParts = append(queryParts, fmt.Sprintf(" u.username ILIKE ?%d", len(args)))
+		where += fmt.Sprintf(" AND u.username LIKE ?%d", len(args))
 	}
 	if searchQueries.Role != nil {
 		args = append(args, *searchQueries.Role)
-		queryParts = append(queryParts, fmt.Sprintf(" u.role_id = ?%d", len(args)))
+		where += fmt.Sprintf(" AND u.role_id = ?%d", len(args))
 	}
 	if searchQueries.Disable != nil {
-		args := append(args, *searchQueries.Disable)
-		queryParts = append(queryParts, fmt.Sprintf(" u.disabled_user=?%d", len(args)))
+		args = append(args, *searchQueries.Disable)
+		where += fmt.Sprintf(" AND u.disabled_user=?%d", len(args))
 	}
 	queryParts = append(queryParts, where)
 	queryParts = append(queryParts, "ORDER BY")
@@ -156,7 +156,7 @@ func (u *UserDB) SearchUsers(searchQueries *users.SearchUser) ([]users.User, err
 		consts.LimitElements,
 		(searchQueries.Page-1)*consts.LimitElements))
 	out := make([]users.User, 0, consts.LimitElements)
-	if err := u.DB.Select(out, strings.Join(queryParts, " "), args...); err != nil {
+	if err := u.DB.Select(&out, strings.Join(queryParts, " "), args...); err != nil {
 		return nil, err
 	}
 	return out, nil

@@ -29,9 +29,13 @@ func ManageErrors(c fiber.Ctx, status int, message string, err error) error {
 	// it should have details
 	// it should have a sanitized error message which would depend if "not found"
 	// maybe i could adapt this for something else? for now its fine
+	details := ""
+	if err != nil {
+		details = err.Error()
+	}
 	return c.Status(status).JSON(fiber.Map{
 		"message": message,
-		"details": err.Error(),
+		"details": details,
 	})
 }
 func ParsingError(c fiber.Ctx, err error) error {

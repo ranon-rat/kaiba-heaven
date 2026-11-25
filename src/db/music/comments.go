@@ -30,7 +30,8 @@ var BaseCommentSelector = `SELECT
 		mc.id,
 		mc.user_id,
 		mc.music_id,
-		mc.content
+		mc.content,
+		mc.created_at,
 		u.username
 	FROM music_comments mc
 	LEFT JOIN users u ON u.id=mc.user_id`
@@ -53,7 +54,7 @@ func (m *MusicDB) GetCommentsByMusicID(id int) ([]music.Comment, error) {
 	WHERE mc.music_id=?1
 	`
 	var out []music.Comment
-	if err := m.db.Select(out, query, id); err != nil {
+	if err := m.db.Select(&out, query, id); err != nil {
 		return nil, err
 	}
 	return out, nil

@@ -1,8 +1,6 @@
 package usersC
 
 import (
-	"fmt"
-
 	"github.com/gofiber/fiber/v3"
 	"github.com/ranon-rat/kaiba-heaven/src/domain/roles"
 	"github.com/ranon-rat/kaiba-heaven/src/domain/users"
@@ -43,8 +41,12 @@ func PostUser(c fiber.Ctx) error {
 			return globalsH.ManageErrors(c,
 				fiber.StatusInternalServerError, "internal server error", err)
 		}
-		newUser.ProfileBannerURL = &bannerURLs[0]
-		newUser.ProfilePictureURL = &pfps[0]
+		if len(bannerURLs) > 0 {
+			newUser.ProfileBannerURL = &bannerURLs[0]
+		}
+		if len(pfps) > 0 {
+			newUser.ProfilePictureURL = &pfps[0]
+		}
 
 		id, err := uDB.InsertUser(&newUser)
 		if err != nil {
@@ -67,7 +69,7 @@ func PostUser(c fiber.Ctx) error {
 // this changes the password
 func PostPasswordChange(c fiber.Ctx) error {
 	var passwordChange users.PasswordChange
-	if err := c.Bind().Body(passwordChange); err != nil {
+	if err := c.Bind().Body(&passwordChange); err != nil {
 		return globalsH.ParsingError(c, err)
 	}
 
@@ -104,7 +106,7 @@ func PostPasswordChange(c fiber.Ctx) error {
 			return globalsH.ManageErrors(c,
 				fiber.StatusInternalServerError, "internal server error", err)
 		}
-		uCache.Delete(requestingUser.ID)
+		uCache.Delete(passwordChange.UserID)
 	}
 	return c.JSON(fiber.Map{"message": "done"})
 }
@@ -127,7 +129,6 @@ func PutUpdateUser(c fiber.Ctx) error {
 		return globalsH.ErrorDB(c, err)
 	}
 	updateUser.UpdatedBy = &requestingUser.ID
-	fmt.Println(userToChange)
 	badUser := func() error {
 		return globalsH.ManageErrors(c, fiber.StatusUnauthorized, "The fuck are you trying to do?", nil)
 	}
@@ -164,8 +165,14 @@ func PutUpdateUser(c fiber.Ctx) error {
 				fiber.StatusInternalServerError, "internal server error", err)
 		}
 
-		updateUser.ProfileBannerURL = &bannerURLs[0]
-		updateUser.ProfilePictureURL = &pfps[0]
+		updateUser.ProfileBannerURL = userToChange.ProfileBannerURL
+		if len(bannerURLs) > 0 {
+			updateUser.ProfileBannerURL = &bannerURLs[0]
+		}
+		updateUser.ProfilePictureURL = userToChange.ProfilePictureURL
+		if len(pfps) > 0 {
+			updateUser.ProfilePictureURL = &pfps[0]
+		}
 
 		err = uDB.UpdateUser(&updateUser)
 		if err != nil {
@@ -174,10 +181,11 @@ func PutUpdateUser(c fiber.Ctx) error {
 			return globalsH.ManageErrors(c,
 				fiber.StatusInternalServerError, "internal server error", err)
 		}
-		if userToChange.ProfileBannerURL != nil {
+		uCache.Delete(updateUser.ID)
+		if len(bannerURLs) > 0 && userToChange.ProfileBannerURL != nil {
 			local.DeleteURLs([]string{*userToChange.ProfileBannerURL})
 		}
-		if userToChange.ProfilePictureURL != nil {
+		if len(pfps) > 0 && userToChange.ProfilePictureURL != nil {
 			local.DeleteURLs([]string{*userToChange.ProfilePictureURL})
 		}
 

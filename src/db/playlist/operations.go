@@ -28,7 +28,7 @@ func (p *PlaylistDB) NewPlaylist(newp *playlist.NewPlaylist) (int, error) {
 	)
 	RETURNING id
 	`
-	row, err := p.db.Query(query, newp)
+	row, err := p.db.NamedQuery(query, newp)
 	if err != nil {
 		return 0, err
 	}
@@ -44,12 +44,12 @@ func (p *PlaylistDB) NewPlaylist(newp *playlist.NewPlaylist) (int, error) {
 }
 func (p *PlaylistDB) updatePlaylistUpdated(id int) error {
 	query := `
-	UPDATE FROm playlist
+	UPDATE playlist
 	SET
 	    updated_at=CURRENT_TIMESTAMP
 	WHERE id=?1
 	`
-	_, err := p.db.Query(query, id)
+	_, err := p.db.Exec(query, id)
 	return err
 
 }
@@ -76,7 +76,7 @@ func (p *PlaylistDB) NewMusicPlaylist(newmu *playlist.MusicPlaylist) error {
 	(music_id,playlist_id)
 	VALUES (:music_id,:playlist_id)
 	`
-	_, err := p.db.Exec(query, newmu)
+	_, err := p.db.NamedExec(query, newmu)
 	if err != nil {
 		return err
 	}
@@ -110,13 +110,13 @@ func (p *PlaylistDB) UpdatePlaylist(update *playlist.UpdatePlaylist) error {
 		updated_at=CURRENT_TIMESTAMP
 	WHERE id=:id
 	`
-	_, err := p.db.Exec(query, update)
+	_, err := p.db.NamedExec(query, update)
 	return err
 }
 
 const BasePlaylistSelector = `
 SELECT 
-	pl.id,
+	pl.id AS id,
 	pl.name,
 	pl.description,
 	pl.thumbnail_url,
@@ -124,12 +124,12 @@ SELECT
 	pl.created_by,
 	pl.updated_by,
 	pl.created_at,
-	pl.updated_at	
+	pl.updated_at,
 	cat.username as created_by_username, 
 	pat.username as updated_by_username
 FROM playlist pl
-LEFT FROM users cat ON cat.id=pl.created_by
-LEFT FROM users pat ON pat.id=pl.updated_by
+LEFT JOIN users cat ON cat.id=pl.created_by
+LEFT JOIN users pat ON pat.id=pl.updated_by
 `
 
 // GetPlaylistByID implements [playlist.RepoDB].
@@ -154,7 +154,7 @@ func (p *PlaylistDB) GetPlaylistsByMusicID(id int) ([]playlist.Playlist, error) 
 	`
 	out := []playlist.Playlist{}
 
-	if err := p.db.Select(out, query, id); err != nil {
+	if err := p.db.Select(&out, query, id); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -167,7 +167,7 @@ func (p *PlaylistDB) Search(search *playlist.Search) ([]playlist.Playlist, error
 	args := []any{}
 	if search.Search != "" {
 		args = append(args, "%"+search.Search+"%")
-		whereArgs = append(whereArgs, fmt.Sprintf("pm.name ILIKE ?%d", len(args)))
+		whereArgs = append(whereArgs, fmt.Sprintf("pl.name LIKE ?%d", len(args)))
 	}
 	queryParts = append(queryParts, strings.Join(whereArgs, " AND "))
 	queryParts = append(queryParts, "ORDER BY")
@@ -189,7 +189,7 @@ func (p *PlaylistDB) Search(search *playlist.Search) ([]playlist.Playlist, error
 		consts.LimitElements,
 		(search.Page-1)*consts.LimitElements))
 	out := make([]playlist.Playlist, 0, consts.LimitElements)
-	if err := p.db.Select(out, strings.Join(queryParts, " "), args...); err != nil {
+	if err := p.db.Select(&out, strings.Join(queryParts, " "), args...); err != nil {
 		return nil, err
 	}
 	return out, nil

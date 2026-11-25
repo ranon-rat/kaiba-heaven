@@ -67,7 +67,7 @@ func (m *MusicDB) UpdateMusic(update *music.UpdateMusic) error {
 		subtitle=:subtitle,
 		description=:description,
 		updated_by=:updated_by,
-		updated_at=CURRENT_TIMESTAMP,
+		updated_at=CURRENT_TIMESTAMP
 	WHERE
 		id=:id
 
@@ -98,9 +98,9 @@ music_keywords AS (
 )
 SELECT 
     mu.id,
-    mu.title,
-    mu.description,
-    mu.subtitle,
+    mu.title AS title,
+    mu.description AS description,
+    mu.subtitle AS subtitle,
     mu.created_by,
     mu.updated_by,
     mu.created_at,
@@ -113,7 +113,7 @@ FROM music mu
 LEFT JOIN users cby ON cby.id = mu.created_by
 LEFT JOIN users uby ON uby.id = mu.updated_by
 LEFT JOIN music_categories mc ON mc.music_id = mu.id
-LEFT JOIN music_keywords mk ON mk.music_id = mu.id;
+LEFT JOIN music_keywords mk ON mk.music_id = mu.id
 `
 
 // GetMusicByID implements [music.RepoDB].
@@ -134,22 +134,22 @@ func (m *MusicDB) SearchMusic(search *music.Search) ([]music.Music, error) {
 	args := []any{}
 	if search.SearchTitle != "" {
 		args = append(args, "%"+search.SearchTitle+"%")
-		whereQueryArgs = append(whereQueryArgs, fmt.Sprintf("mu.title ILIKE ?%d", len(args)))
+		whereQueryArgs = append(whereQueryArgs, fmt.Sprintf("mu.title LIKE ?%d", len(args)))
 	}
 	if search.Author != "" {
 		args = append(args, "%"+search.Author+"%")
-		whereQueryArgs = append(whereQueryArgs, fmt.Sprintf("cby.username ILIKE ?%d", len(args)))
+		whereQueryArgs = append(whereQueryArgs, fmt.Sprintf("cby.username LIKE ?%d", len(args)))
 	}
 	for _, cat := range search.Categories {
 		args = append(args, "%"+cat+"%")
-		whereQueryArgs = append(whereQueryArgs, fmt.Sprintf("mc.categories ILIKE ?%d", len(args)))
+		whereQueryArgs = append(whereQueryArgs, fmt.Sprintf("mc.categories LIKE ?%d", len(args)))
 	}
 	for _, key := range search.Keywords {
 		args = append(args, "%"+key+"%")
-		whereQueryArgs = append(whereQueryArgs, fmt.Sprintf("mk.keywords ILIKE ?%d", len(args)))
+		whereQueryArgs = append(whereQueryArgs, fmt.Sprintf("mk.keywords LIKE ?%d", len(args)))
 	}
 
-	wherePart := strings.Join(whereQueryArgs, " AND")
+	wherePart := strings.Join(whereQueryArgs, " AND ")
 	queryParts = append(queryParts, wherePart)
 
 	queryParts = append(queryParts, "ORDER BY")
@@ -172,7 +172,7 @@ func (m *MusicDB) SearchMusic(search *music.Search) ([]music.Music, error) {
 		consts.LimitElements,
 		(search.Page-1)*consts.LimitElements))
 	out := make([]music.Music, 0, consts.LimitElements)
-	if err := m.db.Select(out, strings.Join(queryParts, " "), args...); err != nil {
+	if err := m.db.Select(&out, strings.Join(queryParts, " "), args...); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -184,7 +184,7 @@ func (m *MusicDB) GetMusicByPlaylistID(playlistID int) ([]music.Music, error) {
     WHERE pm.playlist_id = ?;
 	`
 	var out []music.Music
-	if err := m.db.Select(out, query, playlistID); err != nil {
+	if err := m.db.Select(&out, query, playlistID); err != nil {
 		return nil, err
 	}
 	return out, nil

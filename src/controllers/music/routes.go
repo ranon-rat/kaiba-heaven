@@ -6,6 +6,7 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/ranon-rat/kaiba-heaven/src/domain/music"
 	"github.com/ranon-rat/kaiba-heaven/src/domain/roles"
+	"github.com/ranon-rat/kaiba-heaven/src/domain/users"
 	globalsH "github.com/ranon-rat/kaiba-heaven/src/helpers/globals"
 	"github.com/ranon-rat/kaiba-heaven/src/services/download"
 )
@@ -66,7 +67,7 @@ func GetIndividualMusic(c fiber.Ctx) error {
 // [get] /music/search
 func GetSearchMusic(c fiber.Ctx) error {
 	var search music.Search
-	if err := c.Bind().Body(&search); err != nil {
+	if err := c.Bind().Query(&search); err != nil {
 		return globalsH.ParsingError(c, err)
 	}
 	results, err := mDB.SearchMusic(&search)
@@ -107,10 +108,16 @@ func PutMusic(c fiber.Ctx) error {
 	if err != nil {
 		return globalsH.ErrorDB(c, err)
 	}
-	createdByID := *originalSong.CreatedBy
-	createdByUser, err := uDB.GetUserByID(createdByID)
-	if err != nil {
-		return globalsH.ErrorDB(c, err)
+	createdByID := 0
+	if originalSong.CreatedBy != nil {
+		createdByID = *originalSong.CreatedBy
+	}
+	var createdByUser *users.User
+	if originalSong.CreatedBy != nil {
+		createdByUser, err = uDB.GetUserByID(createdByID)
+		if err != nil {
+			return globalsH.ErrorDB(c, err)
+		}
 	}
 
 	badUser := func() error {
@@ -127,7 +134,7 @@ func PutMusic(c fiber.Ctx) error {
 		if requestingUser.ID == createdByID {
 			goto allGood
 		}
-		if createdByUser.RoleID == roles.RoleNormal {
+		if createdByUser == nil || createdByUser.RoleID == roles.RoleNormal {
 			goto allGood
 		}
 		return badUser()

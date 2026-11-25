@@ -12,15 +12,15 @@ func (u *UserDB) DisableUser(user *users.DisableUser) error {
 
 func (u *UserDB) DeactivateUser(user *users.DisableUser) error {
 	query := `
-	UPDATE users u
+	UPDATE users
 	SET
-		u.disabled_description=:disabled_description,
-		u.disabled_user=true,
-		u.disabled_at=CURRENT_TIMESTAMP,
-		u.updated_at=CURRENT_TIMESTAMP
-		u.disable_by=:disabled_by
+		disabled_description=:disabled_description,
+		disabled_user=true,
+		disabled_at=CURRENT_TIMESTAMP,
+		updated_at=CURRENT_TIMESTAMP,
+		disabled_by=:disabled_by
 	WHERE 
-		u.id=:id
+		id=:id
 
 	`
 	_, err := u.DB.NamedExec(query, user)
@@ -29,15 +29,15 @@ func (u *UserDB) DeactivateUser(user *users.DisableUser) error {
 }
 func (u *UserDB) ActivateUser(user *users.DisableUser) error {
 	query := `
-	UPDATE users u
+	UPDATE users
 	SET
-		u.disabled_description=NULL
-		u.disabled_user=false,
-		u.disabled_at=NULL,
-		u.updated_at=CURRENT_TIMESTAMP
-		u.disable_by=NULL
+		disabled_description=NULL,
+		disabled_user=false,
+		disabled_at=NULL,
+		updated_at=CURRENT_TIMESTAMP,
+		disabled_by=NULL
 	WHERE 
-		u.id=:id
+		id=:id
 
 	`
 	_, err := u.DB.NamedExec(query, user)

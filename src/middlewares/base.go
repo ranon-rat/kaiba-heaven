@@ -33,7 +33,7 @@ func SignedUser() fiber.Handler {
 			return globalsH.ErrorDB(ctx, err)
 
 		}
-		if user.ValidNumber != info.ValidNumber {
+		if user.ValidNumber != info.ValidNumber || user.DisableUser {
 			return ctx.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
 				"message": "token is not valid",
 			})
@@ -66,7 +66,7 @@ func NotSignedUser() fiber.Handler {
 			return globalsH.ErrorDB(ctx, err)
 
 		}
-		if user.ValidNumber != info.ValidNumber {
+		if user.ValidNumber != info.ValidNumber || user.DisableUser {
 			return ctx.Next()
 		}
 		return ctx.Status(fiber.StatusForbidden).JSON(fiber.Map{

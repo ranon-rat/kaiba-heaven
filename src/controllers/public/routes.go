@@ -32,8 +32,10 @@ func PostLogin(c fiber.Ctx) error {
 			fiber.StatusBadRequest, "password is not valid", nil)
 	}
 	tokenstr, err := jwt.NewWithClaims(jwt.SigningMethodHS256, users.AccountJWT{
-		ExpiresAt:     jwt.NewNumericDate(time.Now().Add(2 * time.Minute)),
-		IssuedAt:      jwt.NewNumericDate(time.Now()),
+		RegisteredClaims: jwt.RegisteredClaims{
+			ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour * 24 * 30)),
+			IssuedAt:  jwt.NewNumericDate(time.Now()),
+		},
 		SessionID:     uuid.NewV7(),
 		BasicUserInfo: h.BasicUserInfo,
 	}).SignedString([]byte(consts.Signature))
@@ -52,6 +54,9 @@ func PostLogin(c fiber.Ctx) error {
 func DeleteUnlog(c fiber.Ctx) error {
 
 	user, _ := globalsH.GetAccountJWT(c)
+	if err := uDB.BanSession(user.SessionID.String()); err != nil {
+		return globalsH.ErrorDB(c, err)
+	}
 	bannedSessionsCache.Set(user.SessionID.String())
 	return c.Status(fiber.StatusOK).JSON(fiber.Map{
 		"message": "done",

@@ -23,7 +23,7 @@ func Setup(app *fiber.App, repos *domain.Repositories) {
 	uDB = repos.UsersDB
 	catkeyCache = repos.CatKeyCache
 	g := app.Group("/posts")
-	g.Use(middlewares.SignedUser)
+	g.Use(middlewares.SignedUser())
 	g.Post("/new", NewPost)
 	g.Put("/update", UpdatePost)
 	g.Delete("/individual", DeletePost)

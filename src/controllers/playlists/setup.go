@@ -19,7 +19,7 @@ func Setup(app *fiber.App, repos *domain.Repositories) {
 	plDB = repos.PlaylistDB
 	uDB = repos.UsersDB
 	local = localfiles.New()
-	g := app.Group("/playlist", middlewares.SignedUser)
+	g := app.Group("/playlist", middlewares.SignedUser())
 	g.Get("/individual", GetIndividual)
 	g.Get("/search", GetSearch)
 	g.Get("/by-member", GetByMember)

@@ -37,7 +37,7 @@ func GetUser(c fiber.Ctx) error {
 // [GET] /users/search
 func GetSearchUsers(c fiber.Ctx) error {
 	var searchQueries users.SearchUser
-	if err := c.Bind().Body(&searchQueries); err != nil {
+	if err := c.Bind().Query(&searchQueries); err != nil {
 		return globalsH.ParsingError(c, err)
 	}
 	users, err := uDB.SearchUsers(&searchQueries)

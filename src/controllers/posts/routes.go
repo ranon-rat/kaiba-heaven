@@ -94,7 +94,7 @@ func UpdatePost(c fiber.Ctx) error {
 		if otherUser == nil {
 			goto allGood
 		}
-		if otherUser.RoleID == roles.RoleNormal {
+		if otherUser.ID == currentUser.ID || otherUser.RoleID == roles.RoleNormal {
 			goto allGood
 		}
 		return badUser()
@@ -109,7 +109,10 @@ func UpdatePost(c fiber.Ctx) error {
 		if len(thumbnailURLs) > 0 {
 			thumbnailURL = &thumbnailURLs[0]
 		}
-		updatePost.ThumbnailURL = thumbnailURL
+		updatePost.ThumbnailURL = originalPost.ThumbnailURL
+		if thumbnailURL != nil {
+			updatePost.ThumbnailURL = thumbnailURL
+		}
 		updatePost.CreatedBy = &currentUser.ID
 		err = pDB.UpdatePost(&updatePost)
 		if err != nil {
@@ -179,7 +182,7 @@ func DeletePost(c fiber.Ctx) error {
 		if otherUser == nil {
 			goto allGood
 		}
-		if otherUser.RoleID == roles.RoleNormal {
+		if otherUser.ID == currentUser.ID || otherUser.RoleID == roles.RoleNormal {
 			goto allGood
 		}
 		return badUser()
@@ -233,7 +236,7 @@ func GetByUser(c fiber.Ctx) error {
 
 func Search(c fiber.Ctx) error {
 	var search posts.Search
-	if err := c.Bind().Body(&search); err != nil {
+	if err := c.Bind().Query(&search); err != nil {
 		return globalsH.ParsingError(c, err)
 	}
 	if err := validate.Struct(search); err != nil {

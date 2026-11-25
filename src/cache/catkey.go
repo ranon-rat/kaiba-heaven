@@ -8,7 +8,6 @@ import (
 
 	"github.com/ranon-rat/kaiba-heaven/src/domain"
 	"github.com/ranon-rat/kaiba-heaven/src/domain/catkey"
-	"golang.org/x/sync/errgroup"
 )
 
 type CatKeyCache struct {
@@ -108,36 +107,21 @@ func (ckC *CatKeyCache) setUnlocked(v *catkey.CatKeys) {
 }
 
 func (ckC *CatKeyCache) SetKeys(isKey bool, values []string) ([]int, error) {
+	ckC.mutex.Lock()
+	defer ckC.mutex.Unlock()
 	out := make([]int, len(values))
-	var g errgroup.Group
 	for i, content := range values {
-		g.Go(func() error {
-
-			v, exists := ckC.GetByContentAndType(content, isKey)
-			if exists {
-				out[i] = v.ID
-				return nil
-			}
-
-			id, err := ckC.ckDB.InsertCatKey(&catkey.NewCatKey{
-				Content:   content,
-				IsKeyword: isKey,
-			})
-			if err != nil {
-				return err
-			}
-			ckC.setWithoutDB(&catkey.CatKeys{
-				ID:        id,
-				Content:   content,
-				IsKeyword: isKey,
-			})
-			out[i] = id
-			return nil
-		})
-
-	}
-	if err := g.Wait(); err != nil {
-		return nil, err
+		key := ckC.genKey(content, isKey)
+		if v, exists := ckC.getByKeyUnlocked(key); exists {
+			out[i] = v.ID
+			continue
+		}
+		id, err := ckC.ckDB.InsertCatKey(&catkey.NewCatKey{Content: content, IsKeyword: isKey})
+		if err != nil {
+			return nil, err
+		}
+		ckC.setUnlocked(&catkey.CatKeys{ID: id, Content: content, IsKeyword: isKey})
+		out[i] = id
 	}
 	return out, nil
 }

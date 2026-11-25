@@ -6,7 +6,7 @@ import (
 )
 
 type PlaylistUploads struct {
-	BackgroundUploads []*multipart.FileHeader `json:"-" form:"thumbnail" db:"-" validate:"max=1"`
+	BackgroundUploads []*multipart.FileHeader `json:"-" form:"background" db:"-" validate:"max=1"`
 	ThumbnailUploads  []*multipart.FileHeader `json:"-" form:"thumbnail" db:"-" validate:"max=1"`
 }
 type NewPlaylist struct {
@@ -15,8 +15,8 @@ type NewPlaylist struct {
 	Description   string `json:"description" form:"description" db:"description"`
 	ThumbnailURL  string `json:"thumbnail_url" form:"-" db:"thumbnail_url"`
 	BackgroundURL string `json:"background_url" form:"-" db:"background_url"`
-	CreatedBy     int    `json:"created_by" form:"-" db:"created_by"`
-	UpdatedBy     int    `json:"updated_by" form:"-" db:"updated_by"`
+	CreatedBy     *int   `json:"created_by" form:"-" db:"created_by"`
+	UpdatedBy     *int   `json:"updated_by" form:"-" db:"updated_by"`
 }
 type UpdatePlaylist struct {
 	NewPlaylist
@@ -27,8 +27,8 @@ type Playlist struct {
 	UpdatePlaylist
 	CreatedAt         time.Time `json:"created_at" db:"created_at"`
 	UpdatedAt         time.Time `json:"updated_at" db:"updated_at"`
-	UpdatedByUsername string    `json:"updated_by_username" db:"updated_by_username"`
-	CreatedByUsername string    `json:"created_by_username" db:"created_by_username"`
+	UpdatedByUsername *string   `json:"updated_by_username" db:"updated_by_username"`
+	CreatedByUsername *string   `json:"created_by_username" db:"created_by_username"`
 }
 
 type MusicPlaylist struct {

@@ -26,7 +26,7 @@ func (p *PostDB) NewPost(newpost *posts.NewPost) (int, error) {
 	)
 	RETURNING ID
 	`
-	row, err := p.db.Query(query, newpost)
+	row, err := p.db.NamedQuery(query, newpost)
 	if err != nil {
 		return 0, err
 	}
@@ -53,7 +53,7 @@ func (p *PostDB) UpdatePost(updatepost *posts.UpdatePost) error {
 	 updated_at= CURRENT_TIMESTAMP
 	WHERE id=:id
 	`
-	_, err := p.db.Exec(query, updatepost)
+	_, err := p.db.NamedExec(query, updatepost)
 	return err
 }
 
@@ -88,16 +88,15 @@ post_keywords AS (
     GROUP BY pck.post_id
 )
 SELECT 
-	p.id,
-	p.title,
+	p.id AS id,
+	p.title AS title,
 	p.thumbnail_url,
 	p.content,
 	p.created_by,
 	p.updated_by,
 	p.created_at,
-	p.updated_at
+	p.updated_at,
 	cby.username as created_by_username,
-	pby.username as updated_by_username,
 	pk.keywords,
 	pc.categories
 FROM posts p
@@ -126,7 +125,7 @@ func (p *PostDB) GetPostsByUser(userID int) ([]posts.Post, error) {
 		p.created_by=?1
 	`
 	out := []posts.Post{}
-	if err := p.db.Select(out, query, userID); err != nil {
+	if err := p.db.Select(&out, query, userID); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -140,22 +139,22 @@ func (p *PostDB) Search(search *posts.Search) ([]posts.Post, error) {
 	args := []any{}
 	if search.SearchTitle != "" {
 		args = append(args, "%"+search.SearchTitle+"%")
-		whereQueryArgs = append(whereQueryArgs, fmt.Sprintf("p.title ILIKE ?%d", len(args)))
+		whereQueryArgs = append(whereQueryArgs, fmt.Sprintf("p.title LIKE ?%d", len(args)))
 	}
 	if search.Author != "" {
 		args = append(args, "%"+search.Author+"%")
-		whereQueryArgs = append(whereQueryArgs, fmt.Sprintf("cby.username ILIKE ?%d", len(args)))
+		whereQueryArgs = append(whereQueryArgs, fmt.Sprintf("cby.username LIKE ?%d", len(args)))
 	}
 	for _, cat := range search.Categories {
 		args = append(args, "%"+cat+"%")
-		whereQueryArgs = append(whereQueryArgs, fmt.Sprintf("pc.categories ILIKE ?%d", len(args)))
+		whereQueryArgs = append(whereQueryArgs, fmt.Sprintf("pc.categories LIKE ?%d", len(args)))
 	}
 	for _, key := range search.Keywords {
 		args = append(args, "%"+key+"%")
-		whereQueryArgs = append(whereQueryArgs, fmt.Sprintf("pk.keywords ILIKE ?%d", len(args)))
+		whereQueryArgs = append(whereQueryArgs, fmt.Sprintf("pk.keywords LIKE ?%d", len(args)))
 	}
 
-	wherePart := strings.Join(whereQueryArgs, " AND")
+	wherePart := strings.Join(whereQueryArgs, " AND ")
 	queryParts = append(queryParts, wherePart)
 
 	queryParts = append(queryParts, "ORDER BY")
@@ -178,7 +177,7 @@ func (p *PostDB) Search(search *posts.Search) ([]posts.Post, error) {
 		consts.LimitElements,
 		(search.Page-1)*consts.LimitElements))
 	out := make([]posts.Post, 0, consts.LimitElements)
-	if err := p.db.Select(out, strings.Join(queryParts, " "), args...); err != nil {
+	if err := p.db.Select(&out, strings.Join(queryParts, " "), args...); err != nil {
 		return nil, err
 	}
 	return out, nil

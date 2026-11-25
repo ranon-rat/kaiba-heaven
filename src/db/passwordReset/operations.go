@@ -35,6 +35,9 @@ func (r PasswordResetRepo) InsertPasswordReset(passwordReset *passwordReset.Inse
            expires_at = datetime('now', '+1 hour')
         `
 
+	if err := r.db.Get(&passwordReset.UserID, "SELECT id FROM users WHERE username=?", passwordReset.Username); err != nil {
+		return err
+	}
 	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(passwordReset.NewPassword), bcrypt.DefaultCost)
 	if err != nil {
 		return fmt.Errorf("error generating hashed password: %w", err)
@@ -56,7 +59,7 @@ var baseSelectPasswordReset = `
 `
 
 func (r PasswordResetRepo) SelectPasswordReset(search string) ([]passwordReset.PasswordReset, error) {
-	query := fmt.Sprintf(`%s WHERE LOWER(u.username) LIKE ?1`, baseSelectPasswordReset)
+	query := fmt.Sprintf(`%s WHERE LOWER(u.username) LIKE ?1 AND rpr.expires_at > CURRENT_TIMESTAMP`, baseSelectPasswordReset)
 	passwordResets := []passwordReset.PasswordReset{}
 	err := r.db.Select(&passwordResets, query, "%"+search+"%")
 	if err != nil {
@@ -66,7 +69,7 @@ func (r PasswordResetRepo) SelectPasswordReset(search string) ([]passwordReset.P
 }
 
 func (r PasswordResetRepo) GetPasswordResetByID(id int) (*passwordReset.PasswordReset, error) {
-	query := fmt.Sprintf(`%s WHERE rpr.id = ?1`, baseSelectPasswordReset)
+	query := fmt.Sprintf(`%s WHERE rpr.id = ?1 AND rpr.expires_at > CURRENT_TIMESTAMP`, baseSelectPasswordReset)
 	passwordReset := passwordReset.PasswordReset{}
 	err := r.db.Get(&passwordReset, query, id)
 	if err != nil {

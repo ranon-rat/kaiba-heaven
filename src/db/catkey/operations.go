@@ -27,7 +27,7 @@ func (c *CatKeyDB) DeleteCatKey(ID int) error {
 func (c *CatKeyDB) GetAllCatkeys() ([]catkey.CatKeys, error) {
 	query := BaseSelect
 	out := []catkey.CatKeys{}
-	if err := c.db.Select(out, query); err != nil {
+	if err := c.db.Select(&out, query); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -56,7 +56,7 @@ func (c *CatKeyDB) InsertCatKey(newcatkey *catkey.NewCatKey) (int, error) {
 	query := `
 	INSERT INTO 
 		categories_or_keyword(is_keyword,content)
-	VALUE
+	VALUES
 		(:is_keyword,:content)
 	RETURNING id
 	`

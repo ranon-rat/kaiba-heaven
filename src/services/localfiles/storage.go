@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"uuid"
 
@@ -35,13 +36,13 @@ func New() *Service {
 
 // Save stores up to four files and returns their URLs and media types.
 func (s *Service) Save(ctx fiber.Ctx, files []*multipart.FileHeader) ([]string, error) {
-	if len(files) > MaxFileSize {
+	if len(files) > MaxFiles {
 		return nil, ErrInvalidUpload
 	}
 	if len(files) == 0 {
 		return nil, nil
 	}
-	if err := os.MkdirAll(s.root, 0o750); err != nil {
+	if err := os.MkdirAll(filepath.Join(s.root, UploadsURLRoot), 0o750); err != nil {
 		return nil, err
 	}
 
@@ -60,7 +61,7 @@ func (s *Service) Save(ctx fiber.Ctx, files []*multipart.FileHeader) ([]string, 
 
 // SaveImage stores a single image for a user profile.
 func (s *Service) SaveImage(ctx fiber.Ctx, header *multipart.FileHeader) (string, error) {
-	if err := os.MkdirAll(s.root, 0o750); err != nil {
+	if err := os.MkdirAll(filepath.Join(s.root, UploadsURLRoot), 0o750); err != nil {
 		return "", err
 	}
 	file, err := s.saveOne(ctx, header)
@@ -116,11 +117,14 @@ func (s *Service) DeleteURLs(fileURLs []string) error {
 			continue
 		}
 		// Accept only filenames to prevent paths from escaping the storage directory.
-		filename := parsed.Path
+		if !strings.HasPrefix(parsed.Path, UploadsURLRoot) {
+			continue
+		}
+		filename := strings.TrimPrefix(parsed.Path, UploadsURLRoot)
 		if filename == "" || filepath.Base(filename) != filename || filename == UploadsURLRoot {
 			continue
 		}
-		err = os.Remove(filepath.Join(s.root, filename))
+		err = os.Remove(filepath.Join(s.root, UploadsURLRoot, filename))
 		if err != nil && !os.IsNotExist(err) {
 			return err
 		}

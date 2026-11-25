@@ -96,11 +96,11 @@ CREATE TABLE IF NOT EXISTS music_categories_or_keywords (
 -- how it sounds and other things
 -- shouldnt be updated
 CREATE TABLE IF NOT EXISTS music_comments (
-    id INT PRIMARY KEY AUTOINCREMENT,
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
     content TEXT NOT NULL DEFAULT '',
     user_id INT,
     music_id INT NOT NULL,
-    created_at TIMESTAMP NOT NULL default CURRENT_TIMESTAMP
+    created_at TIMESTAMP NOT NULL default CURRENT_TIMESTAMP,
     FOREIGN KEY (music_id) REFERENCES music(id) ON DELETE CASCADE,
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
 );
@@ -117,7 +117,7 @@ CREATE TABLE IF NOT EXISTS playlist (
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL,
-    FOREIGN KEY (updated_at) REFERENCES users(id) ON DELETE SET NULL
+    FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL
 
 );
 -- making this now
@@ -162,11 +162,11 @@ CREATE TABLE IF NOT EXISTS posts (
 );
 --- might later add the possibility of adding things to playlist
 CREATE TABLE IF NOT EXISTS posts_categories_keywords(
-    post_id INT NOT NULl
-    category_or_keyword_id INT NOT NULL
+    post_id INT NOT NULL,
+    category_or_keyword_id INT NOT NULL,
     FOREIGN KEY (post_id) REFERENCES posts(id) on delete CASCADE,
     FOREIGN KEY (category_or_keyword_id) REFERENCES categories_or_keyword(id) ON DELETE CASCADE,
-    UNIQUE(post_id,categories_or_keyword)
+    UNIQUE(post_id,category_or_keyword_id)
 );
 CREATE TABLE IF NOT EXISTS posts_comments (
     ID INTEGER PRIMARY KEY,
@@ -174,7 +174,7 @@ CREATE TABLE IF NOT EXISTS posts_comments (
     post_id INT NOT NULL,
     content TEXT NOT NULL,
     FOREIGN KEY (post_id) REFERENCES posts(id) ON DELETE CASCADE,
-    FOREIGN KEY (written_by) REFERENCES users(id) ON DELETE SET NULL
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
 );
 -- just a log to have
 -- only last 10 days, only for superadmins and admins

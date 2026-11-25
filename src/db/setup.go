@@ -5,10 +5,10 @@ import (
 	"errors"
 	"log"
 	"math"
+	"net/url"
 	"os"
 	"path"
-	"regexp"
-	"strings"
+	"path/filepath"
 	"time"
 
 	"github.com/jmoiron/sqlx"
@@ -50,7 +50,14 @@ DELETE FROM request_password_resets WHERE CREATED_AT < (datetime('now', '-1 hour
 */
 func Setup() {
 
-	DB = sqlx.MustConnect("sqlite3_with_funcs", path.Join(consts.DirDB, "database.db"))
+	if err := os.MkdirAll(consts.DirDB, 0o750); err != nil {
+		log.Fatal(err)
+	}
+	dbPath, err := filepath.Abs(path.Join(consts.DirDB, "database.db"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	DB = sqlx.MustConnect("sqlite3_with_funcs", (&url.URL{Scheme: "file", Path: dbPath, RawQuery: "_foreign_keys=on"}).String())
 	DB.MustExec("PRAGMA foreign_keys = ON;")
 
 	DB.SetMaxOpenConns(MaxOpenConns)
@@ -68,26 +75,13 @@ func Setup() {
 
 }
 func readAndCleanComments() string {
-	content := dbFile.InitSQL
-	// regex \/\*[a-z''A-Z0-9\-\>\s\.\n\t\,\;\_]+\*\/
-
-	re := regexp.MustCompile(`\/\*[a-z''A-Z0-9\-\>\s\.\n\t\,\;\_]+\*\/`)
-	matches := re.ReplaceAllString(content, "")
-
-	return matches
+	return dbFile.InitSQL
 }
 
 func executeSQLStatements(content string) {
-	sqlStatements := strings.SplitSeq(content, ";")
-	for stmt := range sqlStatements {
-		stmt = strings.TrimSpace(stmt)
-		if stmt != "" {
-			if _, err := DB.Exec(stmt); err != nil {
-				log.Fatal("Error executing SQL statement: ", err, stmt)
-				os.Exit(1)
-
-			}
-		}
+	// Let SQLite parse comments and statement boundaries.
+	if _, err := DB.Exec(content); err != nil {
+		log.Fatal("Error initializing database: ", err)
 	}
 }
 func createAdminUser() {

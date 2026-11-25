@@ -59,14 +59,14 @@ type NewUserBasicInfo struct {
 }
 
 type DisableInformation struct {
-	DisableUser        bool      `json:"disable" db:"disabled_user"`
-	DisabledAt         time.Time `json:"disabled_at" db:"disabled_at"`
-	DisableDescription *string   `json:"disabled_description" db:"disabled_description"`
+	DisableUser        bool       `json:"disable" db:"disabled_user"`
+	DisabledAt         *time.Time `json:"disabled_at" db:"disabled_at"`
+	DisableDescription *string    `json:"disabled_description" db:"disabled_description"`
 	// setup by the server
 	DisableBy *int `json:"disabled_by" db:"disabled_by"`
 }
 type DisableUser struct {
-	ID int `json:"id"`
+	ID int `json:"id" db:"id"`
 	DisableInformation
 }
 

@@ -139,6 +139,10 @@ func PutPlaylist(c fiber.Ctx) error {
 			local.DeleteURLs([]string{backgroundURLs[0], thumbnailURLs[0]})
 			return globalsH.ErrorDB(c, err)
 		}
+		if err := local.DeleteURLs([]string{currentPlaylist.BackgroundURL, currentPlaylist.ThumbnailURL}); err != nil {
+			return globalsH.ManageErrors(c, fiber.StatusInternalServerError, "something weird occured", err)
+
+		}
 		return c.JSON(fiber.Map{
 			"message": "done",
 		})

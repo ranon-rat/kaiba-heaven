@@ -152,12 +152,15 @@ CREATE TABLE IF NOT EXISTS posts (
     Title TEXT NOT NULL,
     thumbnail_url TEXT,
     content TEXT NOT NULL,
-    written_by INT NOT NULL,
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_by INT,
+    updated_by INT,
+    created_at TIMESTAMP  DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP  DEFAULT CURRENT_TIMESTAMP,
     
-    FOREIGN KEY (written_by) REFERENCES users(id) ON DELETE CASCADE
+    FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL,
+    FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL
 );
+--- might later add the possibility of adding things to playlist
 CREATE TABLE IF NOT EXISTS posts_categories_keywords(
     post_id INT NOT NULl
     category_or_keyword_id INT NOT NULL
@@ -167,7 +170,7 @@ CREATE TABLE IF NOT EXISTS posts_categories_keywords(
 );
 CREATE TABLE IF NOT EXISTS posts_comments (
     ID INTEGER PRIMARY KEY,
-    written_by INT,
+    user_id INT,
     post_id INT NOT NULL,
     content TEXT NOT NULL,
     FOREIGN KEY (post_id) REFERENCES posts(id) ON DELETE CASCADE,

@@ -84,7 +84,7 @@ WITH music_categories AS (
         GROUP_CONCAT(cat.content, ', ') AS categories
     FROM music_categories_or_keywords mck
     JOIN categories_or_keyword cat ON cat.id = mck.category_or_keyword_id
-    WHERE mck.is_keyword = FALSE
+    WHERE cat.is_keyword = FALSE
     GROUP BY mck.music_id
 ),
 music_keywords AS (
@@ -93,7 +93,7 @@ music_keywords AS (
         GROUP_CONCAT(key.content, ', ') AS keywords
     FROM music_categories_or_keywords mck
     JOIN categories_or_keyword key ON key.id = mck.category_or_keyword_id
-    WHERE mck.is_keyword = TRUE
+    WHERE key.is_keyword = TRUE
     GROUP BY mck.music_id
 )
 SELECT 

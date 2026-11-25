@@ -10,9 +10,9 @@
 - [*] Playlist
   - [*] db
   - [*] routes
-- [_] Posts
-  - [_] db
-  - [_] routes
+- [*] Posts
+  - [*] db
+  - [*] routes
 - [*] Password request
   - [*] db
   - [*] routes

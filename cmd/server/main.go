@@ -9,6 +9,7 @@ import (
 	musicDB "github.com/ranon-rat/kaiba-heaven/src/db/music"
 	passwordResetDB "github.com/ranon-rat/kaiba-heaven/src/db/passwordReset"
 	playlistDB "github.com/ranon-rat/kaiba-heaven/src/db/playlist"
+	postsDB "github.com/ranon-rat/kaiba-heaven/src/db/posts"
 	usersDB "github.com/ranon-rat/kaiba-heaven/src/db/users"
 	"github.com/ranon-rat/kaiba-heaven/src/domain"
 	"github.com/ranon-rat/kaiba-heaven/src/router"
@@ -28,6 +29,7 @@ func main() {
 	repos.CatKeyCache, err = cache.NewCatKeyCache(&repos)
 	repos.MusicDB = musicDB.NewMusicDB(db.DB)
 	repos.PlaylistDB = playlistDB.NewPlaylistDB(db.DB)
+	repos.PostsDB = postsDB.NewPostDB(db.DB)
 	if err != nil {
 		log.Panic(err)
 	}

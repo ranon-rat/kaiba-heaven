@@ -5,6 +5,7 @@ import (
 	"github.com/ranon-rat/kaiba-heaven/src/domain/music"
 	"github.com/ranon-rat/kaiba-heaven/src/domain/passwordReset"
 	"github.com/ranon-rat/kaiba-heaven/src/domain/playlist"
+	"github.com/ranon-rat/kaiba-heaven/src/domain/posts"
 	"github.com/ranon-rat/kaiba-heaven/src/domain/users"
 )
 
@@ -17,4 +18,5 @@ type Repositories struct {
 	CatKeyCache     catkey.CatKeyCache
 	MusicDB         music.RepoDB
 	PlaylistDB      playlist.RepoDB
+	PostsDB         posts.RepoDB
 }

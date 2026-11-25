@@ -1,18 +1,18 @@
 - [*] Public routes
 - [*] User routes
-- [_] Keywords
-  - [_] routes
+- [*] Keywords
+  - [*] routes
   - [*] db
   - [*] cache
-- [_] Music
+- [*] Music
   - [*] db
-  - [_] routes
+  - [*] routes
 - [_] Playlist
   - [_] db
   - [_] routes
 - [_] Posts
   - [_] db
   - [_] routes
-- [_] Password request
+- [*] Password request
   - [*] db
-  - [_] routes
+  - [*] routes

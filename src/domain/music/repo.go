@@ -9,11 +9,12 @@ type RepoDB interface {
 	UpdateMusic(*UpdateMusic) error
 	DeleteMusic(id int) error
 	//
-	SaveCatKeys([]SetCatKey) error
+	SaveCatKeys(musicID int, catkeysIDs []int) error
 	SaveCatKey(*SetCatKey) error
 	DeleteCatKeysByMusicID(id int) error
 	//
 	NewComment(*NewComment) error
+	GetCommentByID(id int) (*Comment, error)
 	GetCommentsByMusicID(id int) ([]Comment, error)
 	DeleteComment(commentID int) error
 }

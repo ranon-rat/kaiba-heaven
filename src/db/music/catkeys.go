@@ -20,11 +20,14 @@ func (m *MusicDB) SaveCatKey(catkey *music.SetCatKey) error {
 }
 
 // SaveCatKeys implements [music.RepoDB].
-func (m *MusicDB) SaveCatKeys(catkeys []music.SetCatKey) error {
+func (m *MusicDB) SaveCatKeys(musicID int, catkeysIDs []int) error {
 	var g errgroup.Group
-	for _, ck := range catkeys {
+	for _, ckID := range catkeysIDs {
 		g.Go(func() error {
-			return m.SaveCatKey(&ck)
+			return m.SaveCatKey(&music.SetCatKey{
+				MusicID:  musicID,
+				CatKeyID: ckID,
+			})
 		})
 	}
 	return g.Wait()

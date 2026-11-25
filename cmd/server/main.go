@@ -6,6 +6,7 @@ import (
 	"github.com/ranon-rat/kaiba-heaven/src/cache"
 	"github.com/ranon-rat/kaiba-heaven/src/db"
 	catkeyDB "github.com/ranon-rat/kaiba-heaven/src/db/catkey"
+	musicDB "github.com/ranon-rat/kaiba-heaven/src/db/music"
 	passwordResetDB "github.com/ranon-rat/kaiba-heaven/src/db/passwordReset"
 	usersDB "github.com/ranon-rat/kaiba-heaven/src/db/users"
 	"github.com/ranon-rat/kaiba-heaven/src/domain"
@@ -24,6 +25,7 @@ func main() {
 	repos.BannedSessions = cache.NewBannedSession(&repos)
 	repos.CatKeyDB = catkeyDB.NewCatKeyDB(db.DB)
 	repos.CatKeyCache, err = cache.NewCatKeyCache(&repos)
+	repos.MusicDB = musicDB.NewMusicDB(db.DB)
 	if err != nil {
 		log.Panic(err)
 	}

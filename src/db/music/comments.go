@@ -26,17 +26,30 @@ func (m *MusicDB) DeleteComment(commentID int) error {
 	return err
 }
 
-// GetCommentsByMusicID implements [music.RepoDB].
-func (m *MusicDB) GetCommentsByMusicID(id int) ([]music.Comment, error) {
-	query := `
-	SELECT 
+var BaseCommentSelector = `SELECT 
 		mc.id,
 		mc.user_id,
 		mc.music_id,
 		mc.content
 		u.username
 	FROM music_comments mc
-	LEFT JOIN users u ON u.id=mc.user_id
+	LEFT JOIN users u ON u.id=mc.user_id`
+
+func (m *MusicDB) GetCommentByID(id int) (*music.Comment, error) {
+	query := BaseCommentSelector + `
+	WHERE mc.id=?1
+	`
+	out := new(music.Comment)
+
+	if err := m.db.Get(out, query, id); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// GetCommentsByMusicID implements [music.RepoDB].
+func (m *MusicDB) GetCommentsByMusicID(id int) ([]music.Comment, error) {
+	query := BaseCommentSelector + `
 	WHERE mc.music_id=?1
 	`
 	var out []music.Comment

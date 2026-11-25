@@ -2,6 +2,7 @@ package domain
 
 import (
 	"github.com/ranon-rat/kaiba-heaven/src/domain/catkey"
+	"github.com/ranon-rat/kaiba-heaven/src/domain/music"
 	"github.com/ranon-rat/kaiba-heaven/src/domain/passwordReset"
 	"github.com/ranon-rat/kaiba-heaven/src/domain/users"
 )
@@ -13,4 +14,5 @@ type Repositories struct {
 	PasswordResetDB passwordReset.RepoDB
 	CatKeyDB        catkey.RepoDB
 	CatKeyCache     catkey.CatKeyCache
+	MusicDB         music.RepoDB
 }

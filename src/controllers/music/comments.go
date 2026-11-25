@@ -1,0 +1,87 @@
+package musicC
+
+import (
+	"strconv"
+
+	"github.com/gofiber/fiber/v3"
+	"github.com/ranon-rat/kaiba-heaven/src/domain/music"
+	"github.com/ranon-rat/kaiba-heaven/src/domain/roles"
+	globalsH "github.com/ranon-rat/kaiba-heaven/src/helpers/globals"
+)
+
+// [POST] /music/comments/new
+func PostNewComment(c fiber.Ctx) error {
+	comment := new(music.NewComment)
+	if err := c.Bind().Body(comment); err != nil {
+		return globalsH.ParsingError(c, err)
+	}
+	if err := validate.Struct(comment); err != nil {
+		return globalsH.ParsingError(c, err)
+	}
+	if err := mDB.NewComment(comment); err != nil {
+		return globalsH.ErrorDB(c, err)
+	}
+	return c.JSON(fiber.Map{
+		"message": "done",
+	})
+}
+
+// [DELETE] /music/comments/delete
+func DeleteMusicComment(c fiber.Ctx) error {
+	commentID, err := strconv.Atoi(c.Query("id"))
+	if err != nil {
+		return globalsH.ParsingError(c, err)
+	}
+	currentUser, _ := globalsH.GetUser(c)
+	comment, err := mDB.GetCommentByID(commentID)
+	if err != nil {
+		return globalsH.ErrorDB(c, err)
+	}
+	commentor, err := uDB.GetUserBasicInfo(commentID)
+	if err != nil {
+		return globalsH.ErrorDB(c, err)
+	}
+	badUser := func() error {
+		return globalsH.ManageErrors(c, fiber.StatusUnauthorized, "what the fuck are you doing?", nil)
+	}
+	switch currentUser.RoleID {
+	case roles.RoleNormal:
+		if currentUser.ID != *comment.UserID {
+			return badUser()
+		}
+		fallthrough
+	case roles.RoleAdmin:
+		if currentUser.ID == *comment.UserID {
+			goto allGood
+		}
+		if commentor.RoleID == roles.RoleNormal {
+			goto allGood
+		}
+		return badUser()
+	allGood:
+		fallthrough
+	case roles.RoleSuperAdmin:
+		if err := mDB.DeleteComment(commentID); err != nil {
+			return globalsH.ErrorDB(c, err)
+		}
+		return c.JSON(fiber.Map{
+			"message": "done",
+		})
+	default:
+		return globalsH.ManageErrors(c, fiber.StatusUnauthorized, "what the fuck??", nil)
+	}
+
+}
+
+// [GET] /music/comments/get
+func GetComments(c fiber.Ctx) error {
+	musicID, err := strconv.Atoi(c.Query("id"))
+	if err != nil {
+		return globalsH.ParsingError(c, err)
+	}
+	comments, err := mDB.GetCommentsByMusicID(musicID)
+	if err != nil {
+		return globalsH.ErrorDB(c, err)
+	}
+	return c.JSON(comments)
+}

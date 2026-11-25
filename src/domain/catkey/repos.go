@@ -18,4 +18,5 @@ type CatKeyCache interface {
 	GetByContentAndType(content string, isKey bool) (*CatKeys, bool)
 	// this also calls the db
 	Delete(id int) error
+	SetKeys(isKey bool, values []string) ([]int, error)
 }

@@ -5,8 +5,6 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/ranon-rat/kaiba-heaven/src/domain/music"
-	"github.com/ranon-rat/kaiba-heaven/src/domain/roles"
-	"github.com/ranon-rat/kaiba-heaven/src/domain/users"
 	globalsH "github.com/ranon-rat/kaiba-heaven/src/helpers/globals"
 	"github.com/ranon-rat/kaiba-heaven/src/services/download"
 )
@@ -108,62 +106,29 @@ func PutMusic(c fiber.Ctx) error {
 	if err != nil {
 		return globalsH.ErrorDB(c, err)
 	}
-	createdByID := 0
-	if originalSong.CreatedBy != nil {
-		createdByID = *originalSong.CreatedBy
+	allowed, err := canManageMusic(requestingUser, originalSong)
+	if err != nil {
+		return globalsH.ErrorDB(c, err)
 	}
-	var createdByUser *users.User
-	if originalSong.CreatedBy != nil {
-		createdByUser, err = uDB.GetUserByID(createdByID)
-		if err != nil {
-			return globalsH.ErrorDB(c, err)
-		}
+	if !allowed {
+		return globalsH.ManageErrors(c, fiber.StatusUnauthorized, "You cannot update this track", nil)
 	}
-
-	badUser := func() error {
-		return globalsH.ManageErrors(c, fiber.StatusUnauthorized, "what the fuck are you doing?", nil)
+	if err := mDB.UpdateMusic(&changes); err != nil {
+		return globalsH.ErrorDB(c, err)
 	}
-	switch requestingUser.RoleID {
-	case roles.RoleNormal:
-		if requestingUser.ID != createdByID {
-			return badUser()
-		}
-		fallthrough
-	case roles.RoleAdmin:
-
-		if requestingUser.ID == createdByID {
-			goto allGood
-		}
-		if createdByUser == nil || createdByUser.RoleID == roles.RoleNormal {
-			goto allGood
-		}
-		return badUser()
-
-	allGood:
-		fallthrough
-	case roles.RoleSuperAdmin:
-		if err := mDB.UpdateMusic(&changes); err != nil {
-			return globalsH.ErrorDB(c, err)
-		}
-		if err := mDB.DeleteCatKeysByMusicID(changes.ID); err != nil {
-			return globalsH.ErrorDB(c, err)
-		}
-
-		categories, err := catkeyCache.SetKeys(false, changes.Categories)
-		if err != nil {
-			return globalsH.ErrorDB(c, err)
-		}
-		keywords, err := catkeyCache.SetKeys(true, changes.Keywords)
-		if err != nil {
-			return globalsH.ErrorDB(c, err)
-		}
-		if err := mDB.SaveCatKeys(changes.ID, append(categories, keywords...)); err != nil {
-			return globalsH.ErrorDB(c, err)
-		}
-		return c.JSON(fiber.Map{
-			"message": "done",
-		})
-	default:
-		return globalsH.ManageErrors(c, fiber.StatusUnauthorized, "how the fuck you got here", nil)
+	if err := mDB.DeleteCatKeysByMusicID(changes.ID); err != nil {
+		return globalsH.ErrorDB(c, err)
 	}
+	categories, err := catkeyCache.SetKeys(false, changes.Categories)
+	if err != nil {
+		return globalsH.ErrorDB(c, err)
+	}
+	keywords, err := catkeyCache.SetKeys(true, changes.Keywords)
+	if err != nil {
+		return globalsH.ErrorDB(c, err)
+	}
+	if err := mDB.SaveCatKeys(changes.ID, append(categories, keywords...)); err != nil {
+		return globalsH.ErrorDB(c, err)
+	}
+	return c.JSON(fiber.Map{"message": "done"})
 }

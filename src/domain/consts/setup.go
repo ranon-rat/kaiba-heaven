@@ -14,7 +14,8 @@ const (
 
 var (
 	DirDB           = "./db/"
-	DirRoot         = "./files/images"
+	DirRoot         = "./files"
+	DirStatic       = "./static"
 	Port            = "8080"
 	DefaultPassword = "1234"
 	Signature       = "1234"
@@ -47,5 +48,9 @@ func init() {
 	jsRuntime := os.Getenv("JS_RUNTIME")
 	if jsRuntime != "" {
 		JsRuntime = jsRuntime
+	}
+	dirStatic := os.Getenv("DIR_STATIC")
+	if dirStatic != "" {
+		DirStatic = dirStatic
 	}
 }

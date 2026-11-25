@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/gofiber/fiber/v3"
@@ -31,7 +32,9 @@ import (
 func TestRoutesAndSQLite(t *testing.T) {
 	previousRoot := consts.DirRoot
 	consts.DirRoot = t.TempDir()
-	defer func() { consts.DirRoot = previousRoot }()
+	defer func() {
+		consts.DirRoot = previousRoot
+	}()
 	db, err := sqlx.Connect("sqlite3", "file:"+filepath.Join(t.TempDir(), "test.db")+"?_foreign_keys=on")
 	if err != nil {
 		t.Fatal(err)
@@ -88,6 +91,20 @@ func TestRoutesAndSQLite(t *testing.T) {
 		request("GET", target, "", "", 401)
 	}
 	token := loginAs("superadmin", "old-password")
+	if err := os.MkdirAll(filepath.Join(consts.DirRoot, "music"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	for _, filename := range []string{"track with spaces.m4a", "track with spaces.jpg"} {
+		content := []byte("stored in music: " + filename)
+		if err := os.WriteFile(filepath.Join(consts.DirRoot, "music", filename), content, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		url := "/music/" + strings.ReplaceAll(filename, " ", "%20")
+		request("GET", url, "", "", 401)
+		if result := request("GET", url, "", token, 200); !bytes.Equal(result, content) {
+			t.Fatalf("wrong music file: %s", result)
+		}
+	}
 	request("GET", "/users/me", "", token, 200)
 	request("POST", "/users/new-user", `{"username":"normaluser","name":"Normal User","role_id":3,"password":"password"}`, token, 200)
 	data := request("GET", "/users/search?search=normaluser&role=3&disable=false", "", token, 200)
@@ -122,6 +139,11 @@ func TestRoutesAndSQLite(t *testing.T) {
 	if err := form.WriteField("title", "With image"); err != nil {
 		t.Fatal(err)
 	}
+	for _, field := range [][2]string{{"categories", "photo"}, {"categories", "note"}, {"keywords", "frontend"}} {
+		if err := form.WriteField(field[0], field[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := form.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -139,6 +161,9 @@ func TestRoutesAndSQLite(t *testing.T) {
 	post, err := r.PostsDB.GetPostByID(2)
 	if err != nil || post.ThumbnailURL == nil {
 		t.Fatalf("uploaded post: %v %v", post, err)
+	}
+	if post.Categories == nil || !strings.Contains(*post.Categories, "photo") || !strings.Contains(*post.Categories, "note") || post.Keywords == nil || *post.Keywords != "frontend" {
+		t.Fatalf("multipart tags were not saved: %+v", post)
 	}
 	uploadedURL := *post.ThumbnailURL
 	if data := request("GET", uploadedURL, "", token, 200); !bytes.Equal(data, png) {
@@ -167,7 +192,7 @@ func TestRoutesAndSQLite(t *testing.T) {
 	}
 	request("GET", "/music/individual?id=1", "", token, 200)
 	request("GET", "/music/search?search_title=Song&author=superadmin", "", token, 200)
-	request("PUT", "/music/update", `{"id":1,"title":"Changed Song","categories":["cat"]}`, token, 200)
+	request("PUT", "/music/update", `{"id":1,"original_url":"test","title":"Changed Song","categories":["cat"]}`, token, 200)
 	request("POST", "/music/comments/new", `{"music_id":1,"content":"Hello","user_id":2}`, token, 200)
 	request("GET", "/music/comments/get?id=1", "", token, 200)
 	var author int

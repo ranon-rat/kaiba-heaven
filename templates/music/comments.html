@@ -1,0 +1,11 @@
+{{define "title"}}Track discussion · Kaiba Heaven{{end}}
+{{define "page"}}music-detail{{end}}
+{{define "content"}}
+<a class="back-link" href="/music/index.html">← Back to the rotation</a>
+<section id="music-detail" class="track-detail">
+  <p class="muted">Loading track…</p>
+</section>
+<section id="music-description" class="markdown track-description">
+</section>{{template "comments" .}}
+{{end}}
+{{template "layout" .}}

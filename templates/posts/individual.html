@@ -1,0 +1,9 @@
+{{define "title"}}Post · Kaiba Heaven{{end}}
+{{define "page"}}post-detail{{end}}
+{{define "content"}}
+<a class="back-link" href="/posts/index.html">← Back to the archive</a>
+<article id="post-detail" class="post-detail">
+  <p class="muted">Loading post…</p>
+</article>{{template "comments" .}}
+{{end}}
+{{template "layout" .}}

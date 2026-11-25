@@ -1,0 +1,44 @@
+{{define "layout" -}}
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0c0c0e">
+    <title>{{block "title" .}}Kaiba Heaven{{end}}</title>
+    <link rel="icon" href="data:,">
+    <script src="/vendor/tailwind/dist/index.global.js">
+    </script>
+    <script src="/vendor/marked/lib/marked.umd.js" defer>
+    </script>
+    <link rel="stylesheet" href="/css/app.css">
+    {{block "head" .}}{{end}}
+    <script type="module" src="/js/app.js">
+    </script>
+  </head>
+  <body data-auth="pending">
+    <a href="#main-content" class="skip-link">Skip to content</a>
+    {{template "sidebar" .}}
+    <div class="workspace">
+      {{template "header" .}}
+      <main id="page" data-page="{{block "page" .}}profile{{end}}">
+        <div id="main-content" tabindex="-1">
+          <div id="page-status" class="notice" role="alert" hidden>
+          </div>
+          {{block "content" .}}{{end}}
+        </div>
+      </main>
+      <footer class="site-footer">
+        <span>KAIBA HEAVEN</span>
+        <span>FRIENDS. MUSIC. EVERYTHING IN BETWEEN.</span>
+        <span>KH / 01</span>
+      </footer>
+    </div>
+    {{template "player" .}}
+    <noscript>
+      <p class="notice">JavaScript is required to sign in and load content.</p>
+    </noscript>
+    {{block "scripts" .}}{{end}}
+  </body>
+</html>
+{{- end}}

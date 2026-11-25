@@ -1,0 +1,44 @@
+{{define "title"}}Members · Kaiba Heaven{{end}}
+{{define "page"}}users{{end}}
+{{define "content"}}
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">THE PEOPLE BEHIND THE POSTS / 04</p>
+    <h1 tabindex="-1">Our circle<span class="red">.</span>
+    </h1>
+    <p class="muted">Small network. Familiar faces.</p>
+  </div>
+  <a id="create-user-link" href="/users/edit.html?new=true" class="button" hidden>Add a member ↗</a>
+</div>
+<form id="search-form" class="search-panel">
+  <div class="search-primary">
+    <label class="search-input">
+      <span class="field-label">Find a member</span>
+      <input type="search" name="search" placeholder="Find someone by username…">
+    </label>
+    <button type="submit" class="button">Search ↗</button>
+  </div>
+  <div class="filter-grid user-filters">
+    <label>
+      <span class="field-label">Role</span>
+      <select name="role">
+        <option value="">All roles</option>
+        <option value="3">Member</option>
+        <option value="2">Admin</option>
+        <option value="1">Superadmin</option>
+      </select>
+    </label>
+    <label>
+      <span class="field-label">Account</span>
+      <select name="disable">
+        <option value="">All accounts</option>
+        <option value="false">Active</option>
+        <option value="true">Disabled</option>
+      </select>
+    </label>
+  </div>
+</form>
+{{template "results-header" "The directory"}}<div data-results class="user-grid" aria-live="polite">
+</div>{{template "pagination" .}}
+{{end}}
+{{template "layout" .}}

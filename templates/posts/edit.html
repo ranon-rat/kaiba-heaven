@@ -1,0 +1,48 @@
+{{define "title"}}Write a post · Kaiba Heaven{{end}}
+{{define "page"}}post-edit{{end}}
+{{define "content"}}
+<a href="/posts/index.html" class="back-link">← Posts</a>
+<div class="page-heading">
+  <h1 id="post-editor-title" tabindex="-1">New post</h1>
+</div>
+<form id="post-form" class="panel stack-form content-editor" hidden>
+  <fieldset class="stack-form">
+    <label>
+      <span class="field-label">Title</span>
+      <input name="title" maxlength="510" required>
+    </label>
+    <label>
+      <span class="field-label">Content (Markdown supported)</span>
+      <textarea name="content" rows="14" maxlength="86016" required></textarea>
+    </label>
+    <details id="post-preview-section">
+      <summary>Preview</summary>
+      <div id="post-preview" class="markdown editor-preview"></div>
+    </details>
+    <div class="form-grid">
+      <label>
+        <span class="field-label">Categories (up to 10)</span>
+        <input name="categories" placeholder="Separate with commas">
+      </label>
+      <label>
+        <span class="field-label">Keywords (up to 20)</span>
+        <input name="keywords" placeholder="Separate with commas">
+      </label>
+    </div>
+    <div id="post-current-thumbnail" hidden>
+      <p class="field-label">Current thumbnail</p>
+    </div>
+    <label>
+      <span class="field-label">Thumbnail (optional)</span>
+      <input name="thumbnail" type="file" accept="image/jpeg,image/png,image/gif,image/webp">
+    </label>
+    <p class="muted small">Leave the thumbnail empty to keep the current image when editing.</p>
+  </fieldset>
+  <p id="post-form-status" class="notice" role="status" hidden></p>
+  <div class="form-footer">
+    <a id="post-cancel" href="/posts/index.html" class="button button-secondary">Cancel</a>
+    <button type="submit" class="button">Publish post</button>
+  </div>
+</form>
+{{end}}
+{{template "layout" .}}

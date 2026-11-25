@@ -30,6 +30,7 @@ func Setup(app *fiber.App, repos *domain.Repositories) {
 	g.Post("/new", PostNewMusic)
 	g.Put("/update", PutMusic)
 	g.Get("/individual", GetIndividualMusic)
+	g.Delete("/individual", DeleteMusic)
 	g.Get("/search", GetSearchMusic)
 	g.Get("/playlist", GetMusicByPlaylistID)
 	// comments

@@ -1,0 +1,9 @@
+{{define "card"}}
+<article class="panel stack-form">
+  <h2>{{.Title}}</h2>
+  <p class="muted">{{.Text}}</p>
+  {{if .Href}}
+  <a class="text-link" href="{{.Href}}">{{.Label}}</a>
+  {{end}}
+</article>
+{{end}}

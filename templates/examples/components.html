@@ -1,0 +1,12 @@
+{{define "title"}}Components · Kaiba Heaven{{end}}
+{{define "page"}}components{{end}}
+{{define "content"}}
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">COMPONENT REFERENCE</p>
+    <h1 tabindex="-1">Shared components</h1>
+  </div>
+</div>
+{{template "card" (dict "Title" "Reusable card" "Text" "One component, different properties." "Href" "/users/profile.html" "Label" "My profile")}}
+{{end}}
+{{template "layout" .}}

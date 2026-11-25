@@ -1,0 +1,17 @@
+{{define "title"}}Categories & keywords · Kaiba Heaven{{end}}
+{{define "page"}}catkeys{{end}}
+{{define "content"}}
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">ADMINISTRATION / LIBRARY</p>
+    <h1 tabindex="-1">Categories &amp; keywords<span class="red">.</span>
+    </h1>
+    <p class="muted">The labels that bring the collection together.</p>
+  </div>
+</div>
+<p id="catkey-status" class="notice" role="status" hidden></p>
+<section id="catkey-list" class="panel">
+  <p class="muted">Loading labels…</p>
+</section>
+{{end}}
+{{template "layout" .}}

@@ -3,8 +3,9 @@ package download
 import (
 	"context"
 	"errors"
-	"fmt"
+	"os"
 	"path"
+	"path/filepath"
 	"strings"
 	"uuid"
 
@@ -15,7 +16,7 @@ import (
 const (
 	defaultAudioFormat = "m4a"
 	defaultImageFormat = "jpg"
-	// this can be from 0(best) to 10(worst)
+	// This can be from 0 (best) to 10 (worst).
 	audioQuality = "0"
 	MusicUrlRoot = "/music/"
 )
@@ -24,16 +25,17 @@ func Setup() {
 	ytdlp.MustInstall(context.TODO(), nil)
 }
 
-// if you dont set the title it will use the one of the video or file
-func StartDownloader(title string) (*ytdlp.Command, uuid.UUID) {
+func StartDownloader() (*ytdlp.Command, uuid.UUID, error) {
 	id := uuid.NewV7()
-	titleFormat := "%(title)s"
-	if strings.TrimSpace(title) != "" {
-		titleFormat = strings.ReplaceAll(title, "/", "_")
+	musicDir, err := filepath.Abs(filepath.Join(consts.DirRoot, MusicUrlRoot))
+	if err != nil {
+		return nil, id, err
 	}
-	formatFile := fmt.Sprintf("%s/%%(extractor)s - %s %s.%%(ext)s", MusicUrlRoot, id.String(), titleFormat)
-	downloadPath := path.Join(consts.DirRoot, formatFile)
-	return ytdlp.New().
+	if err := os.MkdirAll(musicDir, 0o750); err != nil {
+		return nil, id, err
+	}
+	// File paths are independent of public URL prefixes and user-provided titles.
+	command := ytdlp.New().
 		JsRuntimes(consts.JsRuntime).
 		ExtractAudio().
 		AudioFormat(defaultAudioFormat).
@@ -41,25 +43,21 @@ func StartDownloader(title string) (*ytdlp.Command, uuid.UUID) {
 		PrintJSON().
 		WriteThumbnail().
 		ConvertThumbnails(defaultImageFormat).
-		CompatOptions("filename-sanitization").
-		Output(downloadPath), id
+		Paths(musicDir).
+		Output(id.String() + ".%(ext)s")
+	return command, id, nil
 }
 
-// this just sa
-func GetMusicThumbnailFilename(extractor, title string, id uuid.UUID) (string, string) {
-	// obviously we will have to sanitize it
-	title = strings.ReplaceAll(title, "/", "_")
-	filenameBase := fmt.Sprintf("%s/%s - %s %s.", MusicUrlRoot, extractor, id.String(), title)
-	return filenameBase + defaultAudioFormat,
-		filenameBase + defaultImageFormat
+func GetMusicThumbnailFilename(id uuid.UUID) (string, string) {
+	return path.Join(MusicUrlRoot, id.String()+"."+defaultAudioFormat),
+		path.Join(MusicUrlRoot, id.String()+"."+defaultImageFormat)
 }
 
-// this returns music_path url_path
-// if you dont define the title it will by default use the title of the video
-// that was set in the platform
 func Download(link, title string) (string, string, string, error) {
-	downloader, id := StartDownloader(title)
-	fmt.Println(id)
+	downloader, id, err := StartDownloader()
+	if err != nil {
+		return "", "", "", err
+	}
 	res, err := downloader.Run(context.TODO(), link)
 	if err != nil {
 		return "", "", "", err
@@ -68,24 +66,12 @@ func Download(link, title string) (string, string, string, error) {
 	if err != nil {
 		return "", "", "", err
 	}
-	if len(infos) < 1 {
-		return "", "", "", errors.New("no information available?")
+	if len(infos) < 1 || infos[0].Title == nil {
+		return "", "", "", errors.New("download did not return a title")
 	}
-	info := *infos[0]
-
-	if info.Title == nil {
-		return "", "", "", errors.New("Title not defined")
+	if strings.TrimSpace(title) == "" {
+		title = *infos[0].Title
 	}
-	if info.Extractor == nil {
-		return "", "", "", errors.New("Extractor not defined")
-	}
-
-	fmt.Println(info)
-	if title == "" {
-		title = *info.Title
-	}
-	extractor := *info.Extractor
-	music, thumbnail := GetMusicThumbnailFilename(extractor, title, id)
+	music, thumbnail := GetMusicThumbnailFilename(id)
 	return title, music, thumbnail, nil
-
 }

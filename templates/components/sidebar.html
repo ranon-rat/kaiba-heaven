@@ -1,0 +1,50 @@
+{{define "sidebar"}}
+<button id="menu-backdrop" type="button" class="menu-backdrop" aria-label="Close navigation" hidden>
+</button>
+<aside id="sidebar" class="sidebar" aria-label="Site navigation">
+  <a class="brand" href="/users/profile.html">{{template "logo" .}}<span>KAIBA<span class="brand-subtitle">HEAVEN / NETWORK</span>
+    </span>
+  </a>
+  <div class="sidebar-rule">
+    <span>MEMBER ACCESS</span>
+    <span>01</span>
+  </div>
+  <nav class="navigation" aria-label="Main navigation">
+    <a href="/users/profile.html" data-nav="profile">{{template "icon" "user"}}<span>My profile</span>
+      <span class="nav-index">01</span>
+    </a>
+    <a href="/music/index.html" data-nav="music">{{template "icon" "music"}}<span>Music</span>
+      <span class="nav-index">02</span>
+    </a>
+    <a href="/posts/index.html" data-nav="posts">{{template "icon" "posts"}}<span>Posts</span>
+      <span class="nav-index">03</span>
+    </a>
+    <a href="/users/index.html" data-nav="users">{{template "icon" "users"}}<span>Members</span>
+      <span class="nav-index">04</span>
+    </a>
+    <div class="sidebar-rule admin-label" data-admin hidden>
+      <span>ADMINISTRATION</span>
+    </div>
+    <a href="/catkeys/index.html" data-nav="catkeys" data-admin hidden>{{template "icon" "tag"}}<span>Categories &amp; keywords</span>
+    </a>
+    <a href="/password-requests/index.html" data-nav="password-requests" data-superadmin hidden>{{template "icon" "shield"}}<span>Password requests</span>
+    </a>
+  </nav>
+  <div class="sidebar-bottom">
+    <a class="sidebar-identity" href="/users/profile.html">
+      <span id="sidebar-avatar">
+      </span>
+      <span>
+        <strong data-name>Member</strong>
+        <small data-username>
+        </small>
+        <small id="sidebar-role">
+        </small>
+      </span>
+    </a>
+    <button id="logout" class="logout-button" type="button">{{template "icon" "logout"}}<span>Sign out</span>
+    </button>
+    <p class="sidebar-footnote">A SMALL PLACE FOR OUR PEOPLE.</p>
+  </div>
+</aside>
+{{end}}

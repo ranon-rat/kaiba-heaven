@@ -86,13 +86,11 @@ func executeSQLStatements(content string) {
 }
 func createAdminUser() {
 	// i should now create a user
-	profilePictureURL := "https://i.pinimg.com/736x/64/5b/73/645b7368a11da5ac689405144eed0bb5.jpg"
 	id, err := uRepoDB.InsertUser(&users.NewUser{
-		RoleID:            roles.RoleSuperAdmin,
-		Username:          "admin",
-		Password:          consts.DefaultPassword,
-		Name:              "Admin",
-		ProfilePictureURL: &profilePictureURL,
+		RoleID:   roles.RoleSuperAdmin,
+		Username: "admin",
+		Password: consts.DefaultPassword,
+		Name:     "Admin",
 	})
 	if err != nil {
 		// i should check if there is any conflict

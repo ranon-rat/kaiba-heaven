@@ -24,26 +24,25 @@ func Setup(repos *domain.Repositories) error {
 }
 
 func newApp(repos *domain.Repositories) *fiber.App {
-
-	app := fiber.New()
+	staticConfig := static.Config{
+		Browse: false,
+		MaxAge: 3600, // one hour
+		FS:     nil,
+	}
+	app := fiber.New(fiber.Config{
+		UnescapePath: true,
+	})
 	middlewares.Setup(repos)
+	app.Get("/*", frontendFiles(consts.DirStatic))
 	app.Get(download.MusicUrlRoot+"*", middlewares.SignedUser(),
 		static.New(
 			path.Join(consts.DirRoot, download.MusicUrlRoot),
-			static.Config{
-				Browse: false,
-				MaxAge: 3600, // one hour
-				FS:     nil,
-			}))
+			staticConfig))
 
 	app.Get(localfiles.UploadsURLRoot+"*", middlewares.SignedUser(),
 		static.New(
 			path.Join(consts.DirRoot, localfiles.UploadsURLRoot),
-			static.Config{
-				Browse: false,
-				MaxAge: 3600, // one hour
-				FS:     nil,
-			}))
+			staticConfig))
 	passwordResetsC.Setup(app, repos)
 	musicC.Setup(app, repos)
 	catkeysC.Setup(app, repos)

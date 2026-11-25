@@ -1,0 +1,18 @@
+{{define "title"}}Edit music · Kaiba Heaven{{end}}
+{{define "page"}}music-edit{{end}}
+{{define "content"}}
+<a href="/music/index.html" class="back-link">← Music</a>
+<div class="page-heading">
+  <h1 tabindex="-1">Edit track</h1>
+</div>
+<form id="music-edit-form" class="panel stack-form content-editor" hidden>
+  {{template "music-fields" (dict "Editing" true)}}
+  <p class="muted small">Editing changes the track information. The original audio and thumbnail stay the same.</p>
+  <p id="music-edit-status" class="notice" role="status" hidden></p>
+  <div class="form-footer">
+    <a id="music-edit-cancel" href="/music/index.html" class="button button-secondary">Cancel</a>
+    <button type="submit" class="button">Save changes</button>
+  </div>
+</form>
+{{end}}
+{{template "layout" .}}

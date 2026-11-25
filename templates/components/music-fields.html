@@ -1,0 +1,33 @@
+{{define "music-fields"}}
+    <fieldset class="stack-form">
+      <label>
+        <span class="field-label">Music link</span>
+        <input name="original_url" type="url" placeholder="https://…" required>
+      </label>
+      <div class="form-grid">
+        <label>
+          <span class="field-label">{{if .Editing}}Title{{else}}Title (optional){{end}}</span>
+          <input name="title" maxlength="510" placeholder="{{if not .Editing}}Leave empty to use the original title{{end}}" {{if .Editing}}required{{end}}>
+        </label>
+        <label>
+          <span class="field-label">Subtitle (optional)</span>
+          <input name="subtitle" maxlength="510">
+        </label>
+      </div>
+      <label>
+        <span class="field-label">Description (optional, Markdown supported)</span>
+        <textarea name="description" rows="4" maxlength="86016"></textarea>
+      </label>
+      <div class="form-grid">
+        <label>
+          <span class="field-label">Categories (up to 10)</span>
+          <input name="categories" placeholder="Electronic, ambient">
+        </label>
+        <label>
+          <span class="field-label">Keywords (up to 20)</span>
+          <input name="keywords" placeholder="night, instrumental">
+        </label>
+      </div>
+      <p class="muted small">Separate categories and keywords with commas.</p>
+    </fieldset>
+{{end}}

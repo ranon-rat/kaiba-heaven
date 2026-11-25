@@ -1,0 +1,13 @@
+{{define "music-publish"}}
+<section id="publish-music-panel" class="panel music-publish" aria-labelledby="publish-music-heading" hidden>
+  <h2 id="publish-music-heading">Publish music</h2>
+  <form id="publish-music-form" class="stack-form">
+    {{template "music-fields" (dict "Editing" false)}}
+    <p id="publish-music-status" class="notice" role="status" hidden></p>
+    <div class="form-footer">
+      <button id="publish-music-cancel" type="button" class="button button-secondary">Cancel</button>
+      <button type="submit" class="button">Publish music</button>
+    </div>
+  </form>
+</section>
+{{end}}

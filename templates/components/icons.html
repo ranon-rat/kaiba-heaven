@@ -1,0 +1,18 @@
+{{define "icon"}}
+<span class="icon" aria-hidden="true">
+  {{if eq . "menu"}}☰
+  {{else if eq . "user"}}👤
+  {{else if eq . "users"}}👥
+  {{else if eq . "music"}}🎵
+  {{else if eq . "posts"}}📝
+  {{else if eq . "tag"}}🏷️
+  {{else if eq . "shield"}}🛡️
+  {{else if eq . "logout"}}🚪
+  {{else if eq . "close"}}❌
+  {{end}}
+</span>
+{{end}}
+
+{{define "logo"}}
+<span class="brand-mark" aria-hidden="true">🟥</span>
+{{end}}

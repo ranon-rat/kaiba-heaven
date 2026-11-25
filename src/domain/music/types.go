@@ -32,7 +32,7 @@ type NewMusic struct {
 	ThumbnailURL string `json:"thumbnail_url" db:"thumbnail_url"`
 }
 type UpdateMusic struct {
-	NewMusicBasic
+	NewMusic
 	ID int `json:"id" db:"id"`
 }
 

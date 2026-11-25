@@ -1,0 +1,66 @@
+{{define "content-search"}}
+<form id="search-form" class="search-panel">
+  {{if .Music}}
+  <label class="playlist-filter">
+    <span class="field-label">Play from</span>
+    <select name="playlist_id">
+      <option value="">Search results (use filters below)</option>
+    </select>
+  </label>
+  {{end}}
+  <div class="search-primary">
+    <label class="search-input">
+      <span class="field-label">SEARCH BY TITLE</span>
+      <input name="search_title" type="search" placeholder="{{.Placeholder}}" autocomplete="off">
+    </label>
+    <button type="submit" class="button">Search <span aria-hidden="true">↗</span>
+    </button>
+  </div>
+  <details class="filters" open>
+    <summary>Filters <span class="muted">/ narrow it down</span>
+    </summary>
+    <div class="filter-grid">
+      <label>
+        <span class="field-label">Keywords</span>
+        <input name="keywords" placeholder="ambient, late night">
+      </label>
+      <label>
+        <span class="field-label">Categories</span>
+        <input name="categories" placeholder="Separate with commas">
+      </label>
+      <label>
+        <span class="field-label">Posted by</span>
+        <input name="author" placeholder="Username">
+      </label>
+      <label>
+        <span class="field-label">Sort by</span>
+        <select name="order_by">
+          <option value="0">Recently added</option>
+          <option value="1">Recently updated</option>
+          <option value="3">Title</option>
+          <option value="2">Author</option>
+        </select>
+      </label>
+    </div>
+    <label class="checkbox-field">
+      <input type="checkbox" name="asc" value="true">
+      <span>Ascending order</span>
+    </label>
+  </details>
+</form>
+{{end}}
+{{define "results-header"}}
+<div class="section-rule">
+  <h2>{{.}}</h2>
+  <span data-results-count class="mono muted small">
+  </span>
+</div>
+<p data-results-status class="notice" role="status">Loading…</p>
+{{end}}
+{{define "pagination"}}
+<div class="pagination" aria-label="Pagination">
+  <button type="button" class="button button-secondary button-small" data-previous disabled>← Previous</button>
+  <span data-page-label class="mono muted small">Page 1</span>
+  <button type="button" class="button button-secondary button-small" data-next disabled>Next →</button>
+</div>
+{{end}}

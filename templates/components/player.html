@@ -1,0 +1,32 @@
+{{define "player"}}
+<section id="player" class="player" aria-label="Music player" hidden>
+  <a id="player-track-link" class="player-track" href="/music/index.html" aria-label="Open track discussion">
+    <span class="player-symbol">{{template "icon" "music"}}</span>
+    <div>
+      <strong id="player-title">
+      </strong>
+      <span id="player-author" class="muted small">
+      </span>
+    </div>
+  </a>
+  <audio id="audio-player" controls preload="metadata" aria-label="Playback and seek controls">
+  </audio>
+  <button id="player-next" type="button" class="icon-button" aria-label="Next track" title="Next track" disabled>⏭️</button>
+  <button id="player-queue-toggle" type="button" class="icon-button" aria-label="Up next" title="Up next" aria-expanded="false" aria-controls="player-queue">📃</button>
+  <a id="player-discussion" href="/music/index.html" class="text-link small">Discussion</a>
+  <button id="player-close" type="button" class="icon-button" aria-label="Stop music and close player">{{template "icon" "close"}}</button>
+  <section id="player-queue" class="player-queue" aria-labelledby="player-queue-heading" hidden>
+    <div class="queue-header">
+      <h2 id="player-queue-heading">Up next</h2>
+      <span id="player-queue-count" class="muted small"></span>
+      <button id="player-queue-close" type="button" class="icon-button" aria-label="Close queue">❌</button>
+    </div>
+    <p class="field-label">Now playing</p>
+    <p id="player-queue-current" class="queue-current"></p>
+    <ol id="player-queue-list" class="queue-list" aria-label="Upcoming tracks"></ol>
+    <p id="player-queue-note" class="muted small"></p>
+  </section>
+  <p id="player-status" class="player-status small" role="status" hidden>
+  </p>
+</section>
+{{end}}

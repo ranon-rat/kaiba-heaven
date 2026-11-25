@@ -1,0 +1,98 @@
+.player {
+  flex-wrap: wrap;
+}
+.player-queue {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  right: 16px;
+  width: min(440px, calc(100% - 32px));
+  max-height: min(65dvh, 560px);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  background: #141015;
+  border: 1px solid #69323f;
+  border-top: 2px solid var(--red);
+  box-shadow: 0 8px 35px #0009;
+}
+.queue-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.queue-header h2 {
+  margin-right: auto;
+}
+.queue-current {
+  overflow-wrap: anywhere;
+  color: #efb7c3;
+}
+.player-queue .field-label {
+  margin: 0;
+}
+.queue-list {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.queue-track {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  min-height: 54px;
+  padding: 10px 8px;
+  text-align: left;
+  background: transparent;
+  color: var(--white);
+  border: 0;
+  border-bottom: 1px solid var(--line);
+}
+.queue-track:hover:not(:disabled) {
+  background: #2b1922;
+}
+.queue-play {
+  color: var(--red);
+}
+.queue-track-text {
+  min-width: 0;
+}
+.queue-track strong, .queue-track small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.queue-track strong {
+  font-size: .8rem;
+}
+.queue-track small, .queue-divider {
+  font-size: .68rem;
+}
+.queue-divider {
+  padding: 14px 8px 8px;
+  color: var(--muted);
+}
+#player-queue-toggle[aria-expanded="true"] {
+  border-color: var(--red);
+  background: #321b22;
+}
+.has-player .workspace {
+  padding-bottom: 150px;
+}
+@media (max-width: 900px) {
+  #player-discussion {
+    display: none;
+  }
+  .player-track {
+    min-width: 0;
+  }
+  .player-track > div {
+    min-width: 0;
+  }
+  .player-track strong {
+    max-width: 100%;
+  }
+}

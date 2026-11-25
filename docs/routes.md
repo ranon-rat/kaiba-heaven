@@ -53,13 +53,14 @@ Todas las rutas requieren sesión. Para editar música, un normal debe ser su au
 | POST | `/music/new` | JSON: `original_url` obligatorio; `title`, `subtitle`, `description`, `categories`, `keywords` | Descarga audio y miniatura con yt-dlp; devuelve `id`. Si falta el título usa el del origen. |
 | PUT | `/music/update` | JSON: `id`, `title`, `subtitle`, `description`, `categories`, `keywords` | Actualiza los metadatos y reemplaza las categorías y palabras clave. |
 | GET | `/music/individual` | Query: `id` de música | Objeto de música con metadatos, autoría y etiquetas. |
+| DELETE | `/music/individual` | Query: `id` de música | Elimina la canción y sus archivos locales de audio y miniatura. Aplica los mismos permisos que la edición. |
 | GET | `/music/search` | Query: filtros de contenido descritos abajo | Lista de música. |
 | GET | `/music/playlist` | Query: `id` de playlist | Lista de música que pertenece a esa playlist. |
 | POST | `/music/comments/new` | JSON: `music_id`, `content` | Crea un comentario a nombre del usuario autenticado. |
 | GET | `/music/comments/get` | Query: `id` de música | Lista de comentarios. |
 | DELETE | `/music/comments/delete` | Query: `id` de comentario | Elimina el comentario según los permisos descritos abajo. |
 
-`title` y `subtitle` admiten hasta 510 caracteres, `description` hasta 86016, `categories` hasta 10 elementos y `keywords` hasta 20. Los comentarios admiten hasta 10752 caracteres. No existe una ruta HTTP para borrar música, aunque haya una operación en el repositorio de datos.
+`title` y `subtitle` admiten hasta 510 caracteres, `description` hasta 86016, `categories` hasta 10 elementos y `keywords` hasta 20. Los comentarios admiten hasta 10752 caracteres. La eliminación también borra comentarios, etiquetas asociadas y relaciones con playlists mediante las claves foráneas.
 
 ## Publicaciones
 

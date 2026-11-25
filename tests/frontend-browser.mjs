@@ -1,0 +1,602 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { createServer } from "node:http";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+const root = path.resolve("static");
+const observed = [];
+const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jU1sAAAAASUVORK5CYII=", "base64");
+const audio = Buffer.alloc(44 + 8000 * 30);
+audio.write("RIFF", 0);
+audio.writeUInt32LE(audio.length - 8, 4);
+audio.write("WAVEfmt ", 8);
+audio.writeUInt32LE(16, 16);
+audio.writeUInt16LE(1, 20);
+audio.writeUInt16LE(1, 22);
+audio.writeUInt32LE(8000, 24);
+audio.writeUInt32LE(8000, 28);
+audio.writeUInt16LE(1, 32);
+audio.writeUInt16LE(8, 34);
+audio.write("data", 36);
+audio.writeUInt32LE(audio.length - 44, 40);
+audio.fill(128, 44);
+
+const user = (role = 1) => ({
+  id: role,
+  username: role === 1 ? "superadmin" : role === 2 ? "adminuser" : "normaluser",
+  name: "Network Member",
+  role_id: role,
+  role_name: "member",
+  disable: false,
+  profile_picture_url: "/uploads/avatar.png",
+  profile_banner_url: null,
+  created_at: "2026-11-01T00:00:00Z",
+});
+const track = {
+  id: 1,
+  title: "Night signal",
+  subtitle: "A shared frequency",
+  description: "## An evening track\n\n<script>window.xss=true</script>\n\n[Unsafe](javascript:alert(1))",
+  music_url: "/music/track.wav",
+  thumbnail_url: "/music/cover.png",
+  original_url: "https://example.com/track",
+  created_by: 1,
+  created_by_username: "superadmin",
+  categories: "Electronic",
+  keywords: "ambient, night",
+  created_at: "2026-11-01T00:00:00Z",
+};
+const tracks = [track];
+const post = {
+  id: 1,
+  title: "A note from the network",
+  content: "# A shared place\n\nHello **friends**.\n\n<img src=x onerror=window.xss=true>\n\n[Bad](javascript:alert(1))\n\n> A little note.",
+  thumbnail_url: "/uploads/post.png",
+  created_by: 1,
+  created_by_username: "superadmin",
+  categories: "Notes",
+  keywords: "friends",
+  created_at: "2026-11-01T00:00:00Z",
+};
+const posts = [post, ...[3, 2, 4, null].map((owner, index) => ({
+  ...post, id: 10 + index, created_by: owner,
+  created_by_username: owner === null ? null : 'member-' + owner,
+}))];
+const extraTracks = [3, 2, 4, null].map((owner, index) => ({
+  ...track, id: 10 + index, created_by: owner,
+  created_by_username: owner === null ? null : 'member-' + owner,
+}));
+const queuedTracks = Array.from({ length: 19 }, (_, index) => ({
+  ...track, id: 100 + index, title: 'Queued track ' + (index + 1),
+}));
+const playlistTracks = [track, { ...track, id: 200, title: 'Playlist last track' }];
+const canManage = (actor, owner) => actor === 1 || actor === owner || (actor === 2 && (owner === null || owner === 3));
+const catkeys = [{ id: 1, content: "ambient", is_keyword: true }, { id: 2, content: "Notes", is_keyword: false }];
+let replies = [{ id: 1, user_id: 1, username: "superadmin", content: "# A reply\nHello **everyone**.", created_at: "2026-11-01T00:00:00Z" }];
+
+const server = createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url ?? "/", "http://localhost");
+    const pathname = url.pathname;
+    const chunks = [];
+    for await (const chunk of req) {
+      chunks.push(chunk);
+    }
+    const raw = Buffer.concat(chunks).toString();
+    const recorded = { method: req.method, path: pathname, query: url.search, token: req.headers.authorization, raw };
+    observed.push(recorded);
+    const json = (value, status = 200) => {
+      res.writeHead(status, { "Content-Type": "application/json" });
+      res.end(JSON.stringify(value));
+    };
+    const role = Number(req.headers.authorization?.replace("Bearer role-", ""));
+    const valid = [1, 2, 3].includes(role);
+    if (pathname === "/public/login") {
+      const input = JSON.parse(raw);
+      if (input.password !== "password") {
+        json({ message: "Password is not valid" }, 400);
+      } else {
+        const loginRole = input.username === "normaluser" ? 3 : input.username === "adminuser" ? 2 : 1;
+        json({ token: `role-${loginRole}` });
+      }
+      return;
+    }
+    if (pathname === "/public/password-reset") {
+      json({ message: "ok" });
+      return;
+    }
+    const apiPath = /^\/(users|posts|music|playlist|catkeys|password-resets|public)\//.test(pathname) && !pathname.endsWith(".html");
+    const protectedMedia = /^\/(uploads|music)\/.*\.(png|wav)$/.test(pathname);
+    if ((apiPath || protectedMedia) && !valid) {
+      json({ message: "authentication required" }, 401);
+      return;
+    }
+    if (protectedMedia) {
+      res.writeHead(200, { "Content-Type": pathname.endsWith("wav") ? "audio/wav" : "image/png" });
+      res.end(pathname.endsWith("wav") ? audio : png);
+      return;
+    }
+    if (pathname === "/users/me") {
+      json(user(role));
+    } else if (pathname === "/users/individual") {
+      const id = Number(url.searchParams.get("id")) || role;
+      json(id === 4 ? { ...user(2), id: 4, username: 'otheradmin' } : user(id));
+    } else if (pathname === "/users/search") {
+      json({ users: [user(1), user(2), user(3)], hasMore: false });
+    } else if (pathname === "/music/new" && req.method === "POST") {
+      const input = JSON.parse(raw);
+      await sleep(250);
+      if (input.original_url.endsWith("/fail")) {
+        json({ message: "The music link could not be downloaded." }, 500);
+      } else {
+        const created = {
+          ...track,
+          ...input,
+          id: tracks.length + 1,
+          title: input.title || "Original track title",
+          categories: input.categories.join(", "),
+          keywords: input.keywords.join(", "),
+          created_by: role,
+          created_by_username: user(role).username,
+        };
+        tracks.push(created);
+        json({ id: created.id });
+      }
+    } else if (pathname === "/music/search") {
+      const search = url.searchParams.get("search_title");
+      const page = Number(url.searchParams.get("page")) || 1;
+      const items = search === "queue" ? queuedTracks : tracks;
+      json(search === "empty" ? [] : items.slice((page - 1) * 18, page * 18));
+    } else if (pathname === "/playlist/search") {
+      json([{ id: 7, name: 'Friends playlist' }]);
+    } else if (pathname === "/music/playlist") {
+      json(playlistTracks);
+    } else if (pathname === "/music/individual" || pathname === "/music/update") {
+      const input = req.method === 'PUT' ? JSON.parse(raw) : null;
+      const id = input?.id ?? Number(url.searchParams.get("id"));
+      const collection = [tracks, extraTracks, queuedTracks, playlistTracks].find((items) => items.some((item) => item.id === id));
+      const item = collection?.find((value) => value.id === id);
+      if (!item) {
+        json({ message: 'Not found' }, 404);
+      } else if (req.method !== 'GET' && !canManage(role, item.created_by)) {
+        json({ message: 'Forbidden' }, 403);
+      } else if (req.method === 'DELETE') {
+        collection.splice(collection.indexOf(item), 1);
+        json({ message: 'done' });
+      } else if (req.method === 'PUT') {
+        Object.assign(item, input, { categories: input.categories.join(', '), keywords: input.keywords.join(', ') });
+        json({ message: 'done' });
+      } else {
+        json(item);
+      }
+    } else if (pathname === '/posts/new' || pathname === '/posts/update') {
+      const body = await new Response(Buffer.concat(chunks), { headers: { 'Content-Type': req.headers['content-type'] } }).formData();
+      recorded.form = { title: body.get('title'), content: body.get('content'), categories: body.getAll('categories'), keywords: body.getAll('keywords'), thumbnail: body.get('thumbnail')?.name };
+      const item = pathname === '/posts/update' ? posts.find((entry) => entry.id === Number(body.get('id'))) : null;
+      await sleep(150);
+      if (pathname === '/posts/update' && (!item || !canManage(role, item.created_by))) {
+        json({ message: 'Forbidden' }, 403);
+      } else if (body.get('title') === 'Fail saving') {
+        json({ message: 'Post could not be saved.' }, 500);
+      } else {
+        const saved = item ?? { ...post, id: Math.max(...posts.map((entry) => entry.id)) + 1, created_by: role, created_by_username: user(role).username, thumbnail_url: null };
+        Object.assign(saved, {
+          title: body.get('title'), content: body.get('content'),
+          categories: body.getAll('categories').join(', '), keywords: body.getAll('keywords').join(', '),
+        });
+        if (body.get('thumbnail')) {
+          saved.thumbnail_url = '/uploads/post-' + saved.id + '.png';
+        }
+        if (!item) {
+          posts.push(saved);
+        }
+        json(item ? { message: 'done' } : { id: saved.id });
+      }
+    } else if (pathname === "/posts/search" || pathname === "/posts/by-user") {
+      json(posts);
+    } else if (pathname === "/posts/individual") {
+      const id = Number(url.searchParams.get('id'));
+      const item = posts.find((entry) => entry.id === id);
+      if (!item) {
+        json({ message: 'Not found' }, 404);
+      } else if (req.method === 'DELETE') {
+        if (!canManage(role, item.created_by)) {
+          json({ message: 'Forbidden' }, 403);
+        } else {
+          posts.splice(posts.indexOf(item), 1);
+          json({ message: 'done' });
+        }
+      } else {
+        json(item);
+      }
+    } else if (pathname === "/catkeys/") {
+      if (req.method === 'DELETE') {
+        if (role !== 1) {
+          json({ message: 'Forbidden' }, 403);
+        } else {
+          const index = catkeys.findIndex((item) => item.id === Number(url.searchParams.get('id')));
+          catkeys.splice(index, 1);
+          json({ message: 'done' });
+        }
+      } else {
+        json(catkeys);
+      }
+    } else if (pathname === "/password-resets/") {
+      json([{ id: 1, username: "normaluser", user_id: 3, expires_at: "2026-11-26T00:00:00Z" }]);
+    } else if (pathname.endsWith("/comments/new")) {
+      const input = JSON.parse(raw);
+      replies.push({ id: replies.length + 1, user_id: role, username: user(role).username, content: input.content, created_at: "2026-11-25T00:00:00Z" });
+      json({ message: "done" });
+    } else if (pathname.includes("/comments/")) {
+      json(replies);
+    } else if (pathname === "/public/unlog") {
+      json({ message: "done" });
+    } else if (apiPath) {
+      json({ message: "done", id: 4 });
+    } else {
+      const relative = decodeURIComponent(pathname === "/" ? "/index.html" : pathname);
+      const filename = path.resolve(root, `.${relative}`);
+      if (!filename.startsWith(root + path.sep)) {
+        res.writeHead(403).end();
+        return;
+      }
+      const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".jpg": "image/jpeg", ".gif": "image/gif" };
+      const content = await readFile(filename);
+      res.writeHead(200, { "Content-Type": types[path.extname(filename)] ?? "application/octet-stream" });
+      res.end(content);
+    }
+  } catch {
+    res.writeHead(404).end("Not found");
+  }
+});
+await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+const origin = `http://127.0.0.1:${server.address().port}`;
+const profileDir = await mkdtemp(path.join(tmpdir(), "kaiba-chrome-"));
+const chrome = spawn(process.env.CHROME_BIN ?? "google-chrome", [
+  "--headless=new", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage",
+  "--remote-debugging-port=0", `--user-data-dir=${profileDir}`, "--autoplay-policy=no-user-gesture-required", "about:blank",
+], { stdio: "ignore" });
+let socket;
+const errors = [];
+const pending = new Map();
+let nextID = 1;
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+try {
+  let port;
+  for (let i = 0; i < 150; i++) {
+    try {
+      port = (await readFile(path.join(profileDir, "DevToolsActivePort"), "utf8")).split("\n")[0];
+      break;
+    } catch {
+      await sleep(100);
+    }
+  }
+  assert.ok(port, "Chrome did not start");
+  const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+  const target = targets.find((item) => item.type === "page");
+  socket = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((resolve) => socket.addEventListener("open", resolve, { once: true }));
+  socket.addEventListener("message", (event) => {
+    const message = JSON.parse(String(event.data));
+    if (message.id) {
+      const promise = pending.get(message.id);
+      if (promise) {
+        pending.delete(message.id);
+        if (message.error) {
+          promise.reject(new Error(message.error.message));
+        } else {
+          promise.resolve(message.result);
+        }
+      }
+    } else if (message.method === "Runtime.exceptionThrown") {
+      errors.push(message.params.exceptionDetails.text + ": " + (message.params.exceptionDetails.exception?.description ?? ""));
+    }
+  });
+  const send = (method, params = {}) => new Promise((resolve, reject) => {
+    const id = nextID++;
+    pending.set(id, { resolve, reject });
+    socket.send(JSON.stringify({ id, method, params }));
+  });
+  const evaluate = async (expression) => {
+    const result = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true, userGesture: true });
+    if (result.exceptionDetails) {
+      throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
+    }
+    return result.result.value;
+  };
+  const waitFor = async (expression) => {
+    for (let i = 0; i < 200; i++) {
+      if (await evaluate(expression)) {
+        return;
+      }
+      await sleep(50);
+    }
+    console.error(await evaluate("JSON.stringify({url:location.href,status:[...document.querySelectorAll('.notice:not([hidden])')].map(node=>node.textContent)})"));
+    throw new Error(`Timed out: ${expression}`);
+  };
+  const route = async (href, selector) => {
+    await evaluate(`import('/js/lib/navigation.js').then(module => module.navigate(${JSON.stringify(href)}))`);
+    await waitFor(`Boolean(document.querySelector(${JSON.stringify(selector)}))`);
+  };
+  const screenshot = async (name) => {
+    const result = await send("Page.captureScreenshot", { format: "png" });
+    await writeFile(path.join(tmpdir(), `kaiba-${name}.png`), Buffer.from(result.data, "base64"));
+  };
+  await send("Runtime.enable");
+  await send("Page.enable");
+  await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+  await send("Page.navigate", { url: origin + "/login/index.html" });
+  await waitFor("Boolean(document.querySelector('#auth-form')) && document.body.dataset.screen === 'login'");
+  await screenshot("login-desktop");
+  await evaluate("window.confirm = () => true");
+  await evaluate(`document.querySelector('[name=username]').value='superadmin'; document.querySelector('[name=password]').value='wrong'; document.querySelector('#auth-form').requestSubmit()`);
+  await waitFor("document.querySelector('#auth-status').textContent.includes('Password is not valid')");
+  await evaluate(`document.querySelector('[name=password]').value='password'; document.querySelector('#auth-form').requestSubmit()`);
+  await waitFor("location.pathname === '/users/profile.html' && document.querySelector('#profile h1')?.textContent === 'Network Member'");
+  assert.equal(await evaluate("localStorage.getItem('kaiba.token')"), "role-1");
+  await route("/music/index.html", ".music-card");
+  await waitFor("document.querySelector('.music-card img')?.complete");
+  await screenshot("music-desktop");
+  await evaluate("document.querySelector('#publish-music-toggle').click()");
+  assert.equal(await evaluate("document.querySelector('#publish-music-panel').hidden"), false);
+  await evaluate(String.raw`{
+    const form = document.querySelector('#publish-music-form');
+    form.querySelector('[name=original_url]').value='https://example.com/new-track';
+    form.querySelector('[name=title]').value='My new track';
+    form.querySelector('[name=subtitle]').value='Shared with friends';
+    form.querySelector('[name=description]').value='A **new** track.';
+    form.querySelector('[name=categories]').value=Array.from({length:11}, (_, index) => 'Category ' + index).join(',');
+    form.requestSubmit();
+  }`);
+  await waitFor("document.querySelector('#publish-music-status').textContent.includes('up to 10')");
+  assert.equal(observed.filter((item) => item.path === '/music/new').length, 0);
+  await evaluate(String.raw`{
+    const form = document.querySelector('#publish-music-form');
+    form.querySelector('[name=original_url]').value='https://example.com/fail';
+    form.querySelector('[name=categories]').value='Electronic, Ambient, Electronic';
+    form.querySelector('[name=keywords]').value='night, friends';
+    form.requestSubmit();
+  }`);
+  await waitFor("document.querySelector('#publish-music-form').getAttribute('aria-busy') === 'true'");
+  assert.equal(await evaluate("document.querySelector('#publish-music-form button[type=submit]').disabled"), true);
+  await waitFor("document.querySelector('#publish-music-status').textContent.includes('could not be downloaded')");
+  assert.equal(await evaluate("document.querySelector('#publish-music-form [name=title]').value"), 'My new track');
+  assert.equal(await evaluate("document.querySelector('#publish-music-form button[type=submit]').disabled"), false);
+  await evaluate(`document.querySelector('#publish-music-form [name=original_url]').value='https://example.com/new-track'; document.querySelector('#publish-music-form').requestSubmit()`);
+  await waitFor("location.pathname === '/music/comments.html' && location.search === '?id=2' && document.querySelector('#music-detail h1')?.textContent === 'My new track'");
+  const publication = observed.filter((item) => item.path === '/music/new').at(-1);
+  assert.equal(publication.token, 'Bearer role-1');
+  assert.deepEqual(JSON.parse(publication.raw), {
+    original_url: 'https://example.com/new-track',
+    title: 'My new track',
+    subtitle: 'Shared with friends',
+    description: 'A **new** track.',
+    categories: ['Electronic', 'Ambient'],
+    keywords: ['night', 'friends'],
+  });
+  await route('/music/index.html', '.music-card');
+  await waitFor("document.querySelectorAll('.music-card').length === 2");
+  await evaluate("document.querySelector('.music-card button').click()");
+  await waitFor("document.querySelector('#audio-player').currentTime > 0");
+  await evaluate("window.savedPlayer = document.querySelector('#audio-player')");
+  await route("/posts/individual.html?id=1", "#post-detail .markdown strong");
+  assert.equal(await evaluate("window.savedPlayer === document.querySelector('#audio-player') && !window.savedPlayer.paused"), true);
+  assert.equal(await evaluate("Boolean(document.querySelector('#post-detail .markdown script, #post-detail .markdown img, #post-detail .markdown [onerror], #post-detail .markdown a[href^=\"javascript:\"]'))"), false);
+  assert.equal(await evaluate("document.querySelector('#post-detail .markdown').textContent.includes('<img src=x onerror=window.xss=true>')"), true);
+  assert.equal(await evaluate("window.xss === true"), false);
+  await waitFor("document.querySelectorAll('.comment').length === 1");
+  await evaluate(`document.querySelector('[name=content]').value='**A new reply**'; document.querySelector('#comment-form').requestSubmit()`);
+  await waitFor("document.querySelectorAll('.comment').length === 2");
+  assert.equal(await evaluate("document.querySelector('.comment:last-child strong').textContent"), "A new reply");
+  // Create and update a post with multipart fields and a thumbnail.
+  await route('/posts/index.html', 'a[href="/posts/edit.html"]');
+  await evaluate("document.querySelector('a[href=\"/posts/edit.html\"]').click()");
+  await waitFor("document.querySelector('#post-form')?.hidden === false");
+  await evaluate(String.raw`{
+    const form = document.querySelector('#post-form');
+    form.querySelector('[name=title]').value='Fail saving';
+    form.querySelector('[name=content]').value='# New note\n\nHello **friends**.';
+    form.querySelector('[name=categories]').value='Notes, Sharing, Notes';
+    form.querySelector('[name=keywords]').value='friends, test';
+    const bytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jU1sAAAAASUVORK5CYII='), character => character.charCodeAt(0));
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([bytes], 'cover.png', {type:'image/png'}));
+    form.querySelector('[name=thumbnail]').files=transfer.files;
+    document.querySelector('#post-preview-section').open=true;
+    form.requestSubmit();
+  }`);
+  await waitFor("document.querySelector('#post-form-status').textContent.includes('could not be saved')");
+  assert.equal(await evaluate("document.querySelector('#post-form [name=content]').value.includes('**friends**')"), true);
+  await evaluate("document.querySelector('#post-form [name=title]').value='Published post'; document.querySelector('#post-form').requestSubmit()");
+  await waitFor("document.querySelector('#post-detail h1')?.textContent === 'Published post'");
+  const newPostID = Number(new URL(await evaluate('location.href')).searchParams.get('id'));
+  const newPost = posts.find((entry) => entry.id === newPostID);
+  const thumbnailBeforeEdit = newPost.thumbnail_url;
+  assert.equal(observed.filter((entry) => entry.path === '/posts/new').at(-1).token, 'Bearer role-1');
+  assert.deepEqual(observed.filter((entry) => entry.path === '/posts/new').at(-1).form.categories, ['Notes', 'Sharing']);
+  await evaluate("document.querySelector('[data-edit-content=post]').click()");
+  await waitFor("document.querySelector('#post-form')?.hidden === false");
+  assert.equal(await evaluate("document.querySelector('#post-form [name=content]').value.includes('**friends**')"), true);
+  await evaluate("document.querySelector('#post-form [name=title]').value='Updated post'; document.querySelector('#post-form').requestSubmit()");
+  await waitFor("document.querySelector('#post-detail h1')?.textContent === 'Updated post'");
+  assert.equal(newPost.thumbnail_url, thumbnailBeforeEdit);
+  await evaluate("window.confirm = () => false");
+  await evaluate("document.querySelector('[data-delete-content=post]').click()");
+  assert.ok(posts.includes(newPost));
+  await evaluate("window.confirm = () => true");
+  await evaluate("document.querySelector('[data-delete-content=post]').click()");
+  await waitFor("location.pathname === '/posts/index.html'");
+  assert.equal(posts.some((entry) => entry.id === newPostID), false);
+  // Update metadata, then delete a playing track.
+  await route('/music/comments.html?id=2', '[data-edit-content=track]');
+  await evaluate("document.querySelector('[data-edit-content=track]').click()");
+  await waitFor("document.querySelector('#music-edit-form')?.hidden === false");
+  assert.equal(await evaluate("document.querySelector('#music-edit-form [name=original_url]').readOnly"), true);
+  await evaluate("document.querySelector('#music-edit-form [name=title]').value='Updated track'; document.querySelector('#music-edit-form').requestSubmit()");
+  await waitFor("document.querySelector('#music-detail h1')?.textContent === 'Updated track'");
+  await evaluate("document.querySelector('#music-detail .button').click()");
+  await waitFor("document.querySelector('#player-title').textContent === 'Updated track' && !document.querySelector('#audio-player').paused");
+  await evaluate("document.querySelector('[data-delete-content=track]').click()");
+  await waitFor("location.pathname === '/music/index.html'");
+  assert.equal(tracks.some((entry) => entry.id === 2), false);
+  assert.equal(await evaluate("document.querySelector('#player').hidden"), true);
+  // The loaded search list plays first; only its end fetches the next page.
+  await waitFor("Boolean(document.querySelector('#search-form'))");
+  await evaluate("document.querySelector('#search-form [name=search_title]').value='queue'; document.querySelector('#search-form').requestSubmit()");
+  await waitFor("document.querySelectorAll('.music-card').length === 18");
+  assert.equal(observed.filter((entry) => entry.path === '/music/search' && entry.query.includes('search_title=queue') && entry.query.includes('page=2')).length, 0);
+  await evaluate("document.querySelector('.music-card button').click()");
+  await waitFor("document.querySelector('#player-title').textContent === 'Queued track 1' && !document.querySelector('#player-next').disabled");
+  await evaluate("document.querySelector('#player-queue-toggle').click()");
+  assert.equal(await evaluate("document.querySelector('#player-queue').hidden"), false);
+  assert.equal(await evaluate("document.querySelectorAll('#player-queue-list .queue-track').length"), 17);
+  assert.equal(await evaluate("document.querySelector('#player-queue-list .queue-track strong').textContent"), 'Queued track 2');
+  assert.equal(observed.filter((entry) => entry.path === '/music/search' && entry.query.includes('search_title=queue') && entry.query.includes('page=2')).length, 0);
+  await screenshot('queue-desktop');
+  await evaluate("document.querySelector('#player-next').click(); document.querySelector('#player-next').click()");
+  await waitFor("document.querySelector('#player-title').textContent === 'Queued track 2' && !document.querySelector('#player-next').disabled");
+  assert.equal(await evaluate("document.querySelector('#player-queue-current').textContent"), 'Queued track 2');
+  assert.equal(await evaluate("document.querySelector('#player-queue-list .queue-track strong').textContent"), 'Queued track 3');
+  await evaluate("document.querySelector('#player-queue-list [data-track-id=\"103\"]').click()");
+  await waitFor("document.querySelector('#player-title').textContent === 'Queued track 4' && !document.querySelector('#player-next').disabled");
+  assert.equal(await evaluate("document.querySelector('#player-queue-list .queue-track strong').textContent"), 'Queued track 5');
+  await evaluate("document.querySelector('#player-queue-close').click()");
+  assert.equal(await evaluate("document.querySelector('#player-queue-toggle').getAttribute('aria-expanded')"), 'false');
+  await evaluate("document.querySelectorAll('.music-card')[17].querySelector('button').click()");
+  await waitFor("document.querySelector('#player-title').textContent === 'Queued track 18' && !document.querySelector('#player-next').disabled");
+  await evaluate("document.querySelector('#player-next').click()");
+  await waitFor("document.querySelector('#player-title').textContent === 'Queued track 19'");
+  assert.equal(observed.filter((entry) => entry.path === '/music/search' && entry.query.includes('search_title=queue') && entry.query.includes('page=2')).length, 1);
+  await waitFor("!document.querySelector('#player-next').disabled");
+  await evaluate("document.querySelector('#audio-player').dispatchEvent(new Event('ended'))");
+  await waitFor("document.querySelector('#player-title').textContent === 'Queued track 1'");
+  await evaluate("document.querySelectorAll('.music-card')[17].querySelector('button').click()");
+  await waitFor("document.querySelector('#player-title').textContent === 'Queued track 18'");
+  await waitFor("!document.querySelector('#player-next').disabled");
+  await evaluate("document.querySelector('#audio-player').dispatchEvent(new Event('ended'))");
+  await waitFor("document.querySelector('#player-title').textContent === 'Queued track 19'");
+  assert.equal(observed.filter((entry) => entry.path === '/music/search' && entry.query.includes('search_title=queue') && entry.query.includes('page=2')).length, 1);
+  await waitFor("!document.querySelector('#player-next').disabled");
+  await evaluate("document.querySelector('#player-next').click()");
+  await waitFor("document.querySelector('#player-title').textContent === 'Queued track 1' && !document.querySelector('#player-next').disabled");
+  await evaluate("document.querySelector('#player-queue-toggle').click()");
+  assert.equal(await evaluate("document.querySelectorAll('#player-queue-list .queue-track').length"), 18);
+  assert.equal(await evaluate("document.querySelector('#player-queue-list .queue-track strong').textContent"), 'Queued track 2');
+  await evaluate("document.querySelector('#player-queue-close').click()");
+  await evaluate("window.queuePlayer=document.querySelector('#audio-player'); document.querySelector('#player-track-link').click()");
+  await waitFor("location.pathname === '/music/comments.html' && location.hash === '#discussion' && Boolean(document.querySelector('#comments-list .comment'))");
+  assert.equal(await evaluate("window.queuePlayer === document.querySelector('#audio-player') && !window.queuePlayer.paused"), true);
+  // Playlist playback uses its own list, and loops after its last entry.
+  await route('/music/index.html', '.music-card');
+  await evaluate("document.querySelector('[name=playlist_id]').value='7'; document.querySelector('[name=playlist_id]').dispatchEvent(new Event('change'))");
+  await waitFor("document.querySelectorAll('.music-card').length === 2");
+  await evaluate("document.querySelectorAll('.music-card')[1].querySelector('button').click()");
+  await waitFor("document.querySelector('#player-title').textContent === 'Playlist last track'");
+  await waitFor("!document.querySelector('#player-next').disabled");
+  await evaluate("document.querySelector('#audio-player').dispatchEvent(new Event('ended'))");
+  await waitFor("document.querySelector('#player-title').textContent === 'Night signal'");
+  await route("/password-requests/index.html", ".request-row");
+  assert.equal(await evaluate("document.querySelector('[data-superadmin]').hidden"), false);
+  await route("/users/index.html", ".user-card");
+  assert.equal(await evaluate("document.querySelector('#create-user-link').hidden"), false);
+  await route("/users/edit.html?new=true", "#user-form");
+  await waitFor("document.querySelector('#editor-title').textContent === 'Add a member'");
+  assert.equal(await evaluate("document.querySelector('[name=role_id]').disabled"), false);
+  await route("/music/index.html", ".music-card");
+  await evaluate(`document.querySelector('[name=search_title]').value='empty'; document.querySelector('#search-form').requestSubmit()`);
+  await waitFor("document.querySelector('[data-results-status]').textContent.includes('Nothing found')");
+  await route('/catkeys/index.html', '[data-delete-catkey]');
+  await evaluate("window.confirm=()=>false; document.querySelector('[data-delete-catkey=\"2\"]').click()");
+  assert.equal(catkeys.length, 2);
+  await evaluate("window.confirm=()=>true; document.querySelector('[data-delete-catkey=\"2\"]').click()");
+  await waitFor("!document.querySelector('[data-delete-catkey=\"2\"]')");
+  assert.equal(catkeys.length, 1);
+  assert.ok(observed.some((item) => item.path === '/catkeys/' && item.method === 'DELETE' && item.token === 'Bearer role-1'));
+  // Check the enum's admin permissions separately from superadmin and normal.
+  await evaluate("localStorage.setItem('kaiba.token','role-2')");
+  await route("/users/index.html", ".user-card");
+  assert.equal(await evaluate("!document.querySelector('[data-admin]').hidden && document.querySelector('[data-superadmin]').hidden && !document.querySelector('#create-user-link').hidden"), true);
+  await route("/users/edit.html?new=true", "#user-form");
+  await waitFor("document.querySelector('#editor-title').textContent === 'Add a member'");
+  assert.equal(await evaluate("document.querySelector('[name=role_id]').disabled && document.querySelector('[name=role_id]').value === '3'"), true);
+  await evaluate(`document.querySelector('[name=name]').value='New Member'; document.querySelector('[name=username]').value='newmember'; document.querySelector('[name=password]').value='password'; document.querySelector('#user-form').requestSubmit()`);
+  await waitFor("location.pathname === '/users/profile.html' && location.search === '?id=4'");
+  assert.ok(observed.some((item) => item.path === "/users/new-user" && item.method === "POST" && item.token === "Bearer role-2" && /name="role_id"\r\n\r\n3/.test(item.raw)));
+  // Admins manage normal authors, themselves and orphaned content, not peers or superadmins.
+  for (const [id, allowed] of [[10, true], [11, true], [12, false], [1, false], [13, true]]) {
+    for (const [section, selector, kind] of [['posts/individual', '#post-detail .markdown', 'post'], ['music/comments', '#music-detail h1', 'track']]) {
+      await route('/' + section + '.html?id=' + id, selector);
+      await sleep(100);
+      assert.equal(await evaluate('Boolean(document.querySelector("[data-edit-content=' + kind + ']"))'), allowed);
+      assert.equal(await evaluate('Boolean(document.querySelector("[data-delete-content=' + kind + ']"))'), allowed);
+    }
+  }
+  await route('/catkeys/index.html', '#catkey-list .data-row');
+  assert.equal(await evaluate("Boolean(document.querySelector('[data-delete-catkey]'))"), false);
+  // Switch roles through the normal session refresh path.
+  await evaluate("localStorage.setItem('kaiba.token','role-3')");
+  await route("/users/index.html", ".user-card");
+  assert.equal(await evaluate("document.querySelector('[data-admin]').hidden && document.querySelector('[data-superadmin]').hidden && document.querySelector('#create-user-link').hidden"), true);
+  await route("/users/edit.html?id=1", "#user-form");
+  await waitFor("document.querySelector('#page-status').textContent.includes('permission')");
+  assert.equal(await evaluate("document.querySelector('#user-form').hidden"), true);
+  for (const [id, allowed] of [[10, true], [1, false], [13, false]]) {
+    for (const [section, selector, kind] of [['posts/individual', '#post-detail .markdown', 'post'], ['music/comments', '#music-detail h1', 'track']]) {
+      await route('/' + section + '.html?id=' + id, selector);
+      await sleep(100);
+      assert.equal(await evaluate('Boolean(document.querySelector("[data-edit-content=' + kind + ']"))'), allowed);
+    }
+  }
+  await route('/posts/edit.html?id=1', '#post-form');
+  await waitFor("document.querySelector('#page-status').textContent.includes('permission')");
+  assert.equal(await evaluate("document.querySelector('#post-form').hidden"), true);
+  await route('/music/edit.html?id=1', '#music-edit-form');
+  await waitFor("document.querySelector('#page-status').textContent.includes('permission')");
+  assert.equal(await evaluate("document.querySelector('#music-edit-form').hidden"), true);
+  await route("/music/index.html", ".music-card");
+  await evaluate("document.querySelector('#publish-music-toggle').click()");
+  assert.equal(await evaluate("document.querySelector('#publish-music-panel').hidden"), false);
+  await evaluate("document.querySelector('#publish-music-cancel').click()");
+  assert.equal(await evaluate("document.querySelector('#publish-music-panel').hidden"), true);
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await evaluate("document.querySelector('#menu-toggle').click()");
+  assert.equal(await evaluate("document.querySelector('#menu-toggle').getAttribute('aria-expanded')"), "true");
+  assert.equal(await evaluate("document.querySelector('#sidebar').classList.contains('is-open')"), true);
+  await evaluate("document.querySelector('#menu-backdrop').click()");
+  assert.equal(await evaluate("document.documentElement.scrollWidth <= innerWidth"), true);
+  await screenshot("music-mobile");
+  await evaluate("document.querySelector('#player-queue-toggle').click()");
+  assert.equal(await evaluate("document.querySelector('#player-queue').hidden"), false);
+  assert.equal(await evaluate("document.querySelector('#player-queue').getBoundingClientRect().right <= innerWidth"), true);
+  assert.equal(await evaluate("document.querySelector('#player-queue').getBoundingClientRect().left >= 0"), true);
+  await screenshot('queue-mobile');
+  await evaluate("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))");
+  assert.equal(await evaluate("document.querySelector('#player-queue').hidden"), true);
+
+  await evaluate("document.querySelector('#logout').click()");
+  await waitFor("document.body.dataset.screen === 'login'");
+  assert.equal(await evaluate("localStorage.getItem('kaiba.token')"), null);
+  assert.equal(await evaluate("document.querySelector('#player').hidden"), true);
+  await screenshot("login-mobile");
+  await route("/password-reset/index.html", "#auth-form [name=confirmation]");
+  await evaluate(`document.querySelector('[name=username]').value='normaluser'; document.querySelector('[name=password]').value='new-password'; document.querySelector('[name=confirmation]').value='different'; document.querySelector('#auth-form').requestSubmit()`);
+  await waitFor("document.querySelector('#auth-status').textContent.includes('do not match')");
+  await evaluate(`document.querySelector('[name=confirmation]').value='new-password'; document.querySelector('#auth-form').requestSubmit()`);
+  await waitFor("document.querySelector('#auth-status').textContent.includes('Request sent')");
+  assert.ok(observed.some((item) => item.path === "/music/track.wav" && item.token === "Bearer role-1"));
+  assert.ok(observed.some((item) => item.path === "/uploads/avatar.png" && item.token === "Bearer role-1"));
+  assert.deepEqual(errors, [], "Uncaught browser exceptions");
+  console.log("PASS: posts and music CRUD, role permission matrix, queued search/playlist playback, lazy next page, looping, manual next, interactive upcoming queue, player discussion links, login, recovery, role menus, user permissions, music publishing (validation, error recovery, authenticated payload and redirect), search, Markdown/XSS, replies, protected media, persistent playback, mobile layout and logout.");
+  console.log("Screenshots: /tmp/kaiba-{login,music}-{desktop,mobile}.png");
+} finally {
+  socket?.close();
+  chrome.kill("SIGTERM");
+  server.closeAllConnections();
+  server.close();
+  await new Promise((resolve) => chrome.once("exit", resolve));
+  await rm(profileDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+}

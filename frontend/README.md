@@ -1,0 +1,67 @@
+# Frontend
+
+A static HTML frontend with TypeScript modules. No UI framework, runtime HTML rendering on the server, or new backend endpoints.
+
+## Build
+
+From the repository root:
+
+```sh
+make build-web
+```
+
+The command requires Go, TypeScript (`tsc`, tested with 5.9.3) and `unzip`. It extracts the ZIP packages in `static/vendor/`, compiles TypeScript into `static/js/`, then generates HTML from `templates/` into `static/`.
+
+Tailwind and Marked are stored locally, including their ZIP archives and licenses. Builds do not download dependencies. The Tailwind browser package is the existing development version supplied for this project.
+
+All text, including page titles and the brand, uses the system Courier font stack. No font files are bundled.
+
+## Structure
+
+- `templates/`: page HTML, with shared layouts and markup in `templates/components/`.
+- `frontend/lib/api/`: one module per API group. `base.ts` handles requests, query strings, token storage and authenticated media.
+- `frontend/lib/api/roles.ts`: the shared `Role` enum, with the backend's numeric values.
+- `frontend/lib/ui/`: shared cards, search/pagination and Markdown comment threads.
+- `frontend/pages/`: behavior for each section.
+- `frontend/lib/navigation.ts`: replaces the page content using the generated HTML. The shell and audio element stay mounted.
+- `static/css/`: shared styling, split into base, shell, components and pages.
+
+## Pages
+
+| Path | Purpose |
+| --- | --- |
+| `/login/index.html` | Sign in; sends the user to their profile. |
+| `/password-reset/index.html` | Request a new password for superadmin approval. |
+| `/index.html`, `/users/profile.html` | Current profile, or another member via `?id=...`. |
+| `/users/index.html` | Search the member directory. |
+| `/users/edit.html` | Edit a permitted account via `?id=...`, or add one via `?new=true`. |
+| `/music/index.html` | Search music and publish a track from its source link. |
+| `/music/comments.html?id=...` | Track description, playback, discussion and permitted edit/delete actions. |
+| `/music/edit.html?id=...` | Edit track information and labels. |
+| `/posts/index.html` | Search posts. |
+| `/posts/individual.html?id=...` | Read a post, its discussion and permitted edit/delete actions. |
+| `/posts/edit.html` | Publish a post, or edit one via `?id=...`. |
+| `/catkeys/index.html` | Category and keyword list for administrators, with deletion for the superadmin. |
+| `/password-requests/index.html` | Superadmin review of password requests. |
+
+The token is stored in `localStorage` under `kaiba.token`. API calls use the current origin. UI visibility follows the backend permissions; the API must still enforce them.
+
+Plain text uses `textContent`. Markdown first escapes `&`, `<` and `>`, then uses Marked. A separate allowlist copies only approved nodes and safe link protocols into the live DOM. Inline HTML, event handlers, embedded media and executable links cannot survive that step.
+
+The music page includes a New music form. It posts the source URL and optional title, subtitle, description, categories and keywords to `/music/new`. It prevents duplicate submissions while downloading, preserves the form on errors and opens the published track on success.
+
+Posts support Markdown, thumbnails, categories and keywords. Editing preserves an omitted thumbnail. Delete actions ask for confirmation. Normal users manage their own content; admins also manage content by normal users and deleted authors; superadmins manage all content. Direct editor URLs check these same permissions before showing a form.
+
+The player supports native seeking and remains mounted during internal navigation. It plays the current search list first, requests and appends another page only when needed, and loops back to the beginning when the results are exhausted. Selecting a playlist uses that playlist as the queue. Clicking the track area in the player opens its internal discussion section without stopping the audio. The Next track button uses the same queue and pagination as automatic advancement. Up next shows the loaded upcoming tracks, allows selecting one directly, and marks the wrap back to the beginning. Opening this list does not fetch another search page. Reloading the whole page stops playback. Authenticated local audio loads as a Blob before playback.
+
+## Verification
+
+```sh
+tsc -p tsconfig.json --noEmit
+go test ./cmd/static-generator
+node tests/frontend-browser.mjs
+```
+
+The browser test uses Node's built-in modules and a local Google Chrome installation (`CHROME_BIN` can override its path). It runs a temporary server with API fixtures, without modifying the application database. It checks sign-in, recovery, role visibility, permissions, search, Markdown/XSS, comments, authenticated files, playback across navigation, the mobile menu and sign-out. Screenshots are written to the system temporary folder.
+
+The Go router serves generated pages and frontend assets from `DIR_STATIC`. Its dedicated static-route test checks serving and authentication boundaries. See `sections/backend-notes.md` for the remaining database integration observations; passing browser tests with fixtures does not establish that every query works against a real database.

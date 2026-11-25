@@ -1,0 +1,20 @@
+{{define "comments"}}
+<section id="discussion" class="discussion">
+  <div class="section-rule">
+    <h2>Discussion</h2>
+    <span class="eyebrow">THE THREAD</span>
+  </div>
+  <p id="comments-status" class="notice" role="status">Loading replies…</p>
+  <div id="comments-list" class="comments-list" aria-live="polite">
+  </div>
+  <form id="comment-form" class="comment-form">
+    <label for="comment-content" class="field-label">Add a reply</label>
+    <textarea id="comment-content" name="content" rows="4" maxlength="10752" placeholder="Leave something for the thread…" required>
+    </textarea>
+    <div class="form-footer">
+      <span class="muted small">Markdown supported. Keep it human.</span>
+      <button type="submit" class="button">Post reply ↗</button>
+    </div>
+  </form>
+</section>
+{{end}}

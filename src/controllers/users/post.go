@@ -87,9 +87,11 @@ func PostPasswordChange(c fiber.Ctx) error {
 		}
 		fallthrough
 	case roles.RoleAdmin:
-		if userToChange.RoleID == roles.RoleNormal {
-			goto gotoNext
-		}
+
+		// for now only the superadmin can edit the username of others
+		//if userToChange.RoleID == roles.RoleNormal {
+		//	goto gotoNext
+		//}
 		if userToChange.ID == requestingUser.ID {
 			goto gotoNext
 		}

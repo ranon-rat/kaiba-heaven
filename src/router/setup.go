@@ -5,6 +5,10 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/static"
+	catkeysC "github.com/ranon-rat/kaiba-heaven/src/controllers/catkeys"
+	musicC "github.com/ranon-rat/kaiba-heaven/src/controllers/music"
+	passwordResetsC "github.com/ranon-rat/kaiba-heaven/src/controllers/passwordResets"
+	playlistsC "github.com/ranon-rat/kaiba-heaven/src/controllers/playlists"
 	"github.com/ranon-rat/kaiba-heaven/src/controllers/public"
 	usersC "github.com/ranon-rat/kaiba-heaven/src/controllers/users"
 	"github.com/ranon-rat/kaiba-heaven/src/domain"
@@ -35,7 +39,12 @@ func Setup(repos *domain.Repositories) error {
 				MaxAge: 3600, // one hour
 				FS:     nil,
 			}))
+	passwordResetsC.Setup(app, repos)
+	musicC.Setup(app, repos)
+	catkeysC.Setup(app, repos)
 	public.Setup(app, repos)
 	usersC.Setup(app, repos)
+	playlistsC.Setup(app, repos)
+
 	return app.Listen(":" + consts.Port)
 }

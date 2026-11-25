@@ -17,7 +17,8 @@ func Setup(app *fiber.App, repos *domain.Repositories) {
 	prDB = repos.PasswordResetDB
 	uDB = repos.UsersDB
 	uCache = repos.UsersCache
-
+	// for now i will just leave it like this
+	// later will add something different
 	group := app.Group("/password-resets",
 		middlewares.SignedUser(), middlewares.Roles(roles.RoleSuperAdmin))
 	group.Get("/", GetPasswordResets)

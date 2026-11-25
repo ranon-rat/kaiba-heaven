@@ -1,0 +1,150 @@
+package playlistsC
+
+import (
+	"strconv"
+
+	"github.com/gofiber/fiber/v3"
+	"github.com/ranon-rat/kaiba-heaven/src/domain/playlist"
+	"github.com/ranon-rat/kaiba-heaven/src/domain/roles"
+	globalsH "github.com/ranon-rat/kaiba-heaven/src/helpers/globals"
+)
+
+// [GET] /playlist/individual
+func GetIndividual(c fiber.Ctx) error {
+	id, err := strconv.Atoi(c.Query("id"))
+	if err != nil {
+		return globalsH.ParsingError(c, err)
+	}
+	play, err := plDB.GetPlaylistByID(id)
+	if err != nil {
+		return globalsH.ErrorDB(c, err)
+	}
+	return c.JSON(play)
+}
+
+// [GET] /playlist/search
+func GetSearch(c fiber.Ctx) error {
+	var search playlist.Search
+	if err := c.Bind().Body(&search); err != nil {
+		return globalsH.ParsingError(c, err)
+	}
+	if err := validate.Struct(search); err != nil {
+		return globalsH.ParsingError(c, err)
+	}
+	res, err := plDB.Search(&search)
+	if err != nil {
+		return globalsH.ErrorDB(c, err)
+	}
+	return c.JSON(res)
+}
+
+// [GET] /playlist/by-member/
+func GetByMember(c fiber.Ctx) error {
+	id, err := strconv.Atoi(c.Query("id"))
+	if err != nil {
+		return globalsH.ParsingError(c, err)
+	}
+	out, err := plDB.GetPlaylistsByMusicID(id)
+	if err != nil {
+		return globalsH.ErrorDB(c, err)
+	}
+	return c.JSON(out)
+}
+
+// [POST] /playlist/new
+func PostPlaylist(c fiber.Ctx) error {
+	var newPlaylist playlist.NewPlaylist
+	if err := c.Bind().Body(&newPlaylist); err != nil {
+		return globalsH.ParsingError(c, err)
+	}
+	if err := validate.Struct(newPlaylist); err != nil {
+		return globalsH.ParsingError(c, err)
+	}
+	currentUser, _ := globalsH.GetUser(c)
+	newPlaylist.CreatedBy = currentUser.ID
+	thumbnailURLs, err := local.Save(c, newPlaylist.ThumbnailUploads)
+	if err != nil {
+		return globalsH.ManageErrors(c, fiber.StatusInternalServerError, "something weird with the local storage", err)
+	}
+	backgroundURLs, err := local.Save(c, newPlaylist.BackgroundUploads)
+	if err != nil {
+		local.DeleteURLs(thumbnailURLs)
+		return globalsH.ManageErrors(c, fiber.StatusInternalServerError, "something weird with the local storage", err)
+	}
+	newPlaylist.BackgroundURL = backgroundURLs[0]
+	newPlaylist.ThumbnailURL = thumbnailURLs[0]
+	id, err := plDB.NewPlaylist(&newPlaylist)
+	if err != nil {
+		local.DeleteURLs([]string{backgroundURLs[0], thumbnailURLs[0]})
+		return globalsH.ErrorDB(c, err)
+	}
+	return c.JSON(fiber.Map{
+		"id": id,
+	})
+}
+
+// [PUT] /playlist/put
+func PutPlaylist(c fiber.Ctx) error {
+	var updatePlaylist playlist.UpdatePlaylist
+	if err := c.Bind().Body(&updatePlaylist); err != nil {
+		return globalsH.ParsingError(c, err)
+	}
+	if err := validate.Struct(updatePlaylist); err != nil {
+		return globalsH.ParsingError(c, err)
+	}
+	currentUser, _ := globalsH.GetUser(c)
+	currentPlaylist, err := plDB.GetPlaylistByID(updatePlaylist.ID)
+	if err != nil {
+		return globalsH.ManageErrors(c, fiber.StatusInternalServerError, "something weird with the local storage", err)
+	}
+	ownerPlaylist, err := uDB.GetUserBasicInfo(currentPlaylist.CreatedBy)
+	if err != nil {
+		return globalsH.ManageErrors(c, fiber.StatusInternalServerError, "something weird with the local storage", err)
+	}
+	updatePlaylist.UpdatedBy = currentUser.ID
+	badUser := func() error {
+		return globalsH.ManageErrors(c, fiber.StatusUnauthorized, "NO, bad user *BONK*", nil)
+	}
+	switch currentUser.RoleID {
+	case roles.RoleNormal:
+		// only can update itself
+		if currentUser.ID != ownerPlaylist.ID {
+			return badUser()
+		}
+		fallthrough
+	case roles.RoleAdmin:
+		if currentUser.ID == ownerPlaylist.ID {
+			goto allGood
+		}
+		if ownerPlaylist.RoleID == roles.RoleNormal {
+			goto allGood
+		}
+		return badUser()
+	allGood:
+		fallthrough
+	case roles.RoleSuperAdmin:
+
+		thumbnailURLs, err := local.Save(c, updatePlaylist.ThumbnailUploads)
+		if err != nil {
+			return globalsH.ManageErrors(c, fiber.StatusInternalServerError, "something weird with the local storage", err)
+		}
+		backgroundURLs, err := local.Save(c, updatePlaylist.BackgroundUploads)
+		if err != nil {
+			local.DeleteURLs(thumbnailURLs)
+			return globalsH.ManageErrors(c, fiber.StatusInternalServerError, "something weird with the local storage", err)
+		}
+		updatePlaylist.BackgroundURL = backgroundURLs[0]
+		updatePlaylist.ThumbnailURL = thumbnailURLs[0]
+		if err := plDB.UpdatePlaylist(&updatePlaylist); err != nil {
+			local.DeleteURLs([]string{backgroundURLs[0], thumbnailURLs[0]})
+			return globalsH.ErrorDB(c, err)
+		}
+		return c.JSON(fiber.Map{
+			"message": "done",
+		})
+	default:
+		return globalsH.ManageErrors(c, fiber.StatusUnauthorized, "what the fuck HOW?", nil)
+
+	}
+
+}

@@ -7,9 +7,9 @@
 - [*] Music
   - [*] db
   - [*] routes
-- [_] Playlist
-  - [_] db
-  - [_] routes
+- [*] Playlist
+  - [*] db
+  - [*] routes
 - [_] Posts
   - [_] db
   - [_] routes

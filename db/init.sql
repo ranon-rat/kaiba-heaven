@@ -110,20 +110,27 @@ CREATE TABLE IF NOT EXISTS playlist (
     ID INTEGER PRIMARY KEY AUTOINCREMENT,
     name VARCHAR(255) NOT NULL,
     description TEXT NOT NULL,
-    banner_url VARCHAR(255),
+    thumbnail_url VARCHAR(255),
     background_url VARCHAR(255),
     created_by INT,
+    updated_by int,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE CASCADE
-);
+    FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL,
+    FOREIGN KEY (updated_at) REFERENCES users(id) ON DELETE SET NULL
 
+);
+-- making this now
 CREATE TABLE IF NOT EXISTS playlist_music (
     music_id INT NOT NULL,
     playlist_id INT NOT NULL,
     FOREIGN KEY (music_id) REFERENCES music(id) ON DELETE CASCADE,
-    FOREIGN KEY (playlist_id) REFERENCES playlist(id) ON DELETE CASCADE
+    FOREIGN KEY (playlist_id) REFERENCES playlist(id) ON DELETE CASCADE,
+    unique(music_id,playlist_id)
 );
+
+/*
+FUTURE IMPLEMMENTATION
 
 -- used this to know the songs that have been listened before, this can be used to list it
 CREATE TABLE IF NOT EXISTS already_listened (
@@ -138,6 +145,8 @@ CREATE TABLE IF NOT EXISTS already_listened (
     UNIQUE(music_id, user_id)
 );
 
+
+*/
 CREATE TABLE IF NOT EXISTS posts (
     ID INTEGER PRIMARY KEY,
     Title TEXT NOT NULL,

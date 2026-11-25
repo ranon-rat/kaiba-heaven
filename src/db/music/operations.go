@@ -177,3 +177,15 @@ func (m *MusicDB) SearchMusic(search *music.Search) ([]music.Music, error) {
 	}
 	return out, nil
 }
+
+func (m *MusicDB) GetMusicByPlaylistID(playlistID int) ([]music.Music, error) {
+	query := BaseMusicSelector + `
+	JOIN playlist_music pm ON pm.music_id = mu.id
+    WHERE pm.playlist_id = ?;
+	`
+	var out []music.Music
+	if err := m.db.Select(out, query, playlistID); err != nil {
+		return nil, err
+	}
+	return out, nil
+}

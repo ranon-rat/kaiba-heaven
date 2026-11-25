@@ -17,4 +17,7 @@ type RepoDB interface {
 	GetCommentByID(id int) (*Comment, error)
 	GetCommentsByMusicID(id int) ([]Comment, error)
 	DeleteComment(commentID int) error
+	// playlist things
+
+	GetMusicByPlaylistID(playlistID int) ([]Music, error)
 }

@@ -76,6 +76,19 @@ func GetSearchMusic(c fiber.Ctx) error {
 	return c.JSON(results)
 }
 
+// [get] /music/playlist
+func GetMusicByPlaylistID(c fiber.Ctx) error {
+	playlistID, err := strconv.Atoi(c.Query("id"))
+	if err != nil {
+		return globalsH.ParsingError(c, err)
+	}
+	out, err := mDB.GetMusicByPlaylistID(playlistID)
+	if err != nil {
+		return globalsH.ErrorDB(c, err)
+	}
+	return c.JSON(out)
+}
+
 // [PUT] /music/update
 // if normal can only updat itself
 // if adming it can only update normals or itself

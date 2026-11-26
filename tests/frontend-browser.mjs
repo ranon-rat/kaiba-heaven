@@ -423,6 +423,7 @@ try {
       await checkAvatarLayer();
       await screenshot('members-mobile');
       await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+      await evaluate("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))");
     }
     const point = await evaluate(`(() => {
       const card = document.querySelector(${JSON.stringify(selector)});
@@ -767,7 +768,8 @@ try {
   assert.equal(await evaluate("localStorage.getItem('kaiba.token')"), null);
   assert.equal(await evaluate("document.querySelector('#player').hidden"), true);
   await screenshot("login-mobile");
-  await route("/password-reset/index.html", "#auth-form [name=confirmation]");
+  await evaluate("document.querySelector('.login-panel a[href=\"/password-reset/index.html\"]').click()");
+  await waitFor("document.body.dataset.screen === 'password-reset' && Boolean(document.querySelector('#auth-form [name=confirmation]'))");
   await evaluate(`document.querySelector('[name=username]').value='normaluser'; document.querySelector('[name=password]').value='new-password'; document.querySelector('[name=confirmation]').value='different'; document.querySelector('#auth-form').requestSubmit()`);
   await waitFor("document.querySelector('#auth-status').textContent.includes('do not match')");
   await evaluate(`document.querySelector('[name=confirmation]').value='new-password'; document.querySelector('#auth-form').requestSubmit()`);

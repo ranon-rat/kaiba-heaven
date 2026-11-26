@@ -1,0 +1,182 @@
+SITE EMOJI AND ICON INVENTORY
+
+12 distinct emojis, plus 5 Unicode symbols used as icons.
+SVG filenames below are suggestions. Replace them with the SVG filenames you provide.
+Sources refer to editable templates and TypeScript, not generated static output.
+
+ID: user
+Emoji / symbol: 👤
+Unicode: U+1F464
+Used for: User profile
+SVG file: user.svg
+Sources:
+  templates/components/icons.html:4
+  templates/components/sidebar.html:9
+
+ID: users
+Emoji / symbol: 👥
+Unicode: U+1F465
+Used for: Member directory
+SVG file: users.svg
+Sources:
+  templates/components/icons.html:5
+  templates/components/sidebar.html:16
+
+ID: music
+Emoji / symbol: 🎵
+Unicode: U+1F3B5
+Used for: Music navigation, player artwork placeholder, and New music button
+SVG file: music.svg
+Sources:
+  templates/components/icons.html:6
+  templates/components/player.html:4
+  templates/components/sidebar.html:11
+  templates/music/index.html:9
+
+ID: playlists
+Emoji / symbol: 🎶
+Unicode: U+1F3B6
+Used for: Playlists navigation and New playlist button
+SVG file: playlists.svg
+Sources:
+  templates/components/sidebar.html:15
+  templates/playlists/index.html:6
+
+ID: posts
+Emoji / symbol: 📝
+Unicode: U+1F4DD
+Used for: Posts navigation and New post button
+SVG file: posts.svg
+Sources:
+  templates/components/icons.html:7
+  templates/components/sidebar.html:13
+  templates/posts/index.html:9
+
+ID: tag
+Emoji / symbol: 🏷️
+Unicode: U+1F3F7 U+FE0F
+Used for: Categories and keywords navigation
+SVG file: tag.svg
+Sources:
+  templates/components/icons.html:8
+  templates/components/sidebar.html:21
+
+ID: shield
+Emoji / symbol: 🛡️
+Unicode: U+1F6E1 U+FE0F
+Used for: Password requests navigation
+SVG file: shield.svg
+Sources:
+  templates/components/icons.html:9
+  templates/components/sidebar.html:23
+
+ID: logout
+Emoji / symbol: 🚪
+Unicode: U+1F6AA
+Used for: Sign out
+SVG file: logout.svg
+Sources:
+  templates/components/icons.html:10
+  templates/components/sidebar.html:38
+
+ID: close
+Emoji / symbol: ❌
+Unicode: U+274C
+Used for: Close player and close upcoming queue
+SVG file: close.svg
+Sources:
+  templates/components/icons.html:11
+  templates/components/player.html:17
+  templates/components/player.html:22
+
+ID: logo
+Emoji / symbol: 🟥
+Unicode: U+1F7E5
+Used for: Brand mark in the sidebar
+SVG file: logo.svg
+Sources:
+  templates/components/icons.html:17
+  templates/components/sidebar.html:5
+
+ID: next-track
+Emoji / symbol: ⏭️
+Unicode: U+23ED U+FE0F
+Used for: Skip to the next track
+SVG file: next-track.svg
+Sources:
+  templates/components/player.html:14
+
+ID: queue
+Emoji / symbol: 📃
+Unicode: U+1F4C3
+Used for: Show upcoming tracks
+SVG file: queue.svg
+Sources:
+  templates/components/player.html:15
+
+ID: menu
+Emoji / symbol: ☰
+Unicode: U+2630
+Used for: Open mobile navigation
+SVG file: menu.svg
+Sources:
+  templates/components/header.html:3
+  templates/components/icons.html:3
+
+ID: play
+Emoji / symbol: ▶
+Unicode: U+25B6
+Used for: Play playlist and play a track from the upcoming queue
+SVG file: play.svg
+Sources:
+  frontend/lib/ui/player-queue.ts:61
+  frontend/pages/playlists.ts:50
+
+ID: arrow-left
+Emoji / symbol: ←
+Unicode: U+2190
+Used for: Back links and previous page
+SVG file: arrow-left.svg
+Sources:
+  templates/components/search.html:62
+  templates/music/comments.html:4
+  templates/music/edit.html:4
+  templates/playlists/edit.html:4
+  templates/playlists/individual.html:4
+  templates/playlists/tracks.html:4
+  templates/posts/edit.html:4
+  templates/posts/individual.html:4
+  templates/users/edit.html:4
+
+ID: arrow-right
+Emoji / symbol: →
+Unicode: U+2192
+Used for: Open content links and next page
+SVG file: arrow-right.svg
+Sources:
+  frontend/lib/ui/cards.ts:62
+  frontend/pages/playlists.ts:28
+  templates/components/search.html:64
+
+ID: action-arrow
+Emoji / symbol: ↗
+Unicode: U+2197
+Used for: Search, save, publish and other navigation/action links
+SVG file: action-arrow.svg
+Sources:
+  templates/components/comments.html:15
+  templates/components/search.html:16
+  templates/index.html:8
+  templates/index.html:20
+  templates/index.html:29
+  templates/password-requests/index.html:15
+  templates/password-reset/index.html:23
+  templates/users/edit.html:46
+  templates/users/index.html:9
+  templates/users/index.html:17
+  templates/users/profile.html:8
+  templates/users/profile.html:20
+  templates/users/profile.html:29
+
+Native icons inside the browser audio controls belong to the browser, not this custom icon set.
+Text punctuation such as ellipses and title separators is not included.

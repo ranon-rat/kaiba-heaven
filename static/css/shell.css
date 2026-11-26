@@ -20,13 +20,10 @@
   letter-spacing: .1em;
 }
 .brand-mark {
-  display: inline-grid;
-  place-items: center;
-  font-size: 32px;
-  line-height: 1;
+  display: block;
   width: 42px;
   height: 42px;
-  color: var(--red);
+  object-fit: contain;
   flex-shrink: 0;
 }
 .brand-subtitle {

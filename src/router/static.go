@@ -19,7 +19,7 @@ func frontendFiles(root string) fiber.Handler {
 			if requestPath == "/" || strings.HasSuffix(requestPath, ".html") {
 				return false
 			}
-			for _, prefix := range []string{"/css/", "/js/", "/vendor/", "/images/"} {
+			for _, prefix := range []string{"/css/", "/js/", "/vendor/", "/images/", "/svgs/", "/logo/"} {
 				if strings.HasPrefix(requestPath, prefix) {
 					return false
 				}

@@ -7,6 +7,7 @@ import { canManageContent } from "../lib/permissions.js";
 import { playMusic } from "../lib/player.js";
 import { author, musicCard, tags } from "../lib/ui/cards.js";
 import { setupSearch } from "../lib/ui/search.js";
+import { icon } from "../lib/ui/icons.js";
 
 export function mountPlaylists(): void {
   const form = find<HTMLFormElement>("#search-form");
@@ -25,7 +26,9 @@ export function mountPlaylists(): void {
     cover.append(image(playlist.thumbnail_url, playlist.name));
     const info = element("div", "post-card-info");
     info.append(link(playlist.name, cover.href, "card-title"), author(playlist.created_by_username, playlist.created_by));
-    info.append(tags(playlist.categories, playlist.keywords), link("Open playlist →", cover.href));
+    const open = link("Open playlist ", cover.href);
+    open.append(icon("arrow-right"));
+    info.append(tags(playlist.categories, playlist.keywords), open);
     card.append(cover, info);
     return card;
   });
@@ -47,9 +50,10 @@ export async function mountPlaylist(viewer: User): Promise<void> {
   heading.append(element("h1", "", playlist.name), author(playlist.created_by_username, playlist.created_by));
   heading.append(element("p", "playlist-description muted", playlist.description), tags(playlist.categories, playlist.keywords));
   const actions = element("div", "card-actions");
-  const play = button("▶ Play playlist", () => {
+  const play = button("Play playlist", () => {
     void playMusic(songs[0], songs, undefined, endpoint("/music/comments.html", { playlist_id: id }));
   }, "button");
+  play.prepend(icon("play"));
   play.disabled = songs.length === 0;
   actions.append(play);
   if (canEdit) {

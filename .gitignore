@@ -11,3 +11,5 @@ static/examples/components.html
 *.map
 /static/vendor/marked
 *.mjs
+*.db
+*.mjs

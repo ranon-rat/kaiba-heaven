@@ -284,7 +284,7 @@ const server = createServer(async (req, res) => {
         res.writeHead(403).end();
         return;
       }
-      const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".jpg": "image/jpeg", ".gif": "image/gif" };
+      const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".jpg": "image/jpeg", ".gif": "image/gif", ".png": "image/png", ".svg": "image/svg+xml" };
       const content = await readFile(filename);
       res.writeHead(200, { "Content-Type": types[path.extname(filename)] ?? "application/octet-stream" });
       res.end(content);
@@ -385,8 +385,26 @@ try {
   await evaluate(`document.querySelector('[name=password]').value='password'; document.querySelector('#auth-form').requestSubmit()`);
   await waitFor("location.pathname === '/users/profile.html' && document.querySelector('#profile h1')?.textContent === 'Network Member'");
   assert.equal(await evaluate("localStorage.getItem('kaiba.token')"), "role-1");
+  assert.equal(await evaluate("document.querySelector('[data-nav=profile]').getAttribute('aria-current')"), "page");
+  await route("/users/profile.html?id=3", "#profile h1");
+  assert.equal(await evaluate("document.querySelector('[data-nav=profile]').hasAttribute('aria-current')"), false);
+  await route("/users/profile.html?id=1", "#profile h1");
+  assert.equal(await evaluate("document.querySelector('[data-nav=profile]').getAttribute('aria-current')"), "page");
   await route("/music/index.html", ".music-card");
   await waitFor("document.querySelector('.music-card img')?.complete");
+  await waitFor("document.querySelector('.brand-mark').naturalWidth > 0");
+  assert.equal(await evaluate(`(async () => {
+    const icons = [...document.querySelectorAll('.icon')];
+    for (const icon of icons) {
+      const mask = getComputedStyle(icon).maskImage;
+      const url = mask.match(/url\\(["']?(.*?)["']?\\)/)?.[1];
+      if (!url || !url.includes('/svgs/')) return false;
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+    }
+    return icons.length > 0;
+  })()`), true);
   await screenshot("music-desktop");
   const musicBackground = await evaluate("document.body.style.getPropertyValue('--section-background')");
   assert.notEqual(musicBackground,loginBackground);
@@ -417,6 +435,15 @@ try {
   assert.equal(await evaluate("document.querySelector('#publish-music-form button[type=submit]').disabled"), false);
   await evaluate(`document.querySelector('#publish-music-form [name=original_url]').value='https://example.com/new-track'; document.querySelector('#publish-music-form').requestSubmit()`);
   await waitFor("location.pathname === '/music/comments.html' && location.search === '?id=2' && document.querySelector('#music-detail h1')?.textContent === 'My new track'");
+  assert.deepEqual(await evaluate(`(() => {
+    const source = document.querySelector('.track-source a');
+    return { text: source.textContent, href: source.href, target: source.target, rel: source.rel };
+  })()`), {
+    text: 'https://example.com/new-track',
+    href: 'https://example.com/new-track',
+    target: '_blank',
+    rel: 'noopener noreferrer',
+  });
   const publication = observed.filter((item) => item.path === '/music/new').at(-1);
   assert.equal(publication.token, 'Bearer role-1');
   assert.deepEqual(JSON.parse(publication.raw), {

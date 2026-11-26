@@ -1,18 +1,7 @@
 {{define "icon"}}
-<span class="icon" aria-hidden="true">
-  {{if eq . "menu"}}☰
-  {{else if eq . "user"}}👤
-  {{else if eq . "users"}}👥
-  {{else if eq . "music"}}🎵
-  {{else if eq . "posts"}}📝
-  {{else if eq . "tag"}}🏷️
-  {{else if eq . "shield"}}🛡️
-  {{else if eq . "logout"}}🚪
-  {{else if eq . "close"}}❌
-  {{end}}
-</span>
+<span class="icon icon-{{.}}" aria-hidden="true"></span>
 {{end}}
 
 {{define "logo"}}
-<span class="brand-mark" aria-hidden="true">🟥</span>
+<img class="brand-mark" src="/logo/kaiba-logo.png" alt="" width="42" height="42">
 {{end}}

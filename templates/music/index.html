@@ -6,7 +6,7 @@
     <h1 tabindex="-1">Music
     </h1>
   </div>
-  <button id="publish-music-toggle" type="button" class="button" aria-expanded="false" aria-controls="publish-music-panel">🎵 New music</button>
+  <button id="publish-music-toggle" type="button" class="button" aria-expanded="false" aria-controls="publish-music-panel">{{template "icon" "music"}} New music</button>
 </div>
 {{template "music-publish" .}}
 {{template "content-search" (dict "Placeholder" "Search music…" "Music" true)}}

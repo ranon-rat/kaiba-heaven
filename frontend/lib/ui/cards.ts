@@ -4,6 +4,7 @@ import { image } from "../media.js";
 import type { LoadMoreMusic } from "../music-queue.js";
 import { playMusic } from "../player.js";
 import { roleLabel } from "../permissions.js";
+import { icon } from "./icons.js";
 
 export function tags(categories: string | null, keywords: string | null): HTMLElement {
   const row = element("div", "tags");
@@ -59,7 +60,9 @@ export function postCard(post: Post): HTMLElement {
   info.append(link(post.title || "Untitled", cover.href, "card-title"));
   info.append(author(post.created_by_username, post.created_by));
   info.append(tags(post.categories, post.keywords));
-  info.append(link("Read post →", cover.href, "text-link small"));
+  const read = link("Read post ", cover.href, "text-link small");
+  read.append(icon("arrow-right"));
+  info.append(read);
   card.append(cover, info);
   return card;
 }

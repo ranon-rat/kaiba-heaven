@@ -1,7 +1,7 @@
 {{define "title"}}Edit member · Kaiba Heaven{{end}}
 {{define "page"}}user-edit{{end}}
 {{define "content"}}
-<a class="back-link" href="/users/index.html">← Member directory</a>
+<a class="back-link" href="/users/index.html">{{template "icon" "arrow-left"}} Member directory</a>
 <div class="page-heading">
   <div>
     <h1 id="editor-title" tabindex="-1">Edit profile</h1>
@@ -43,7 +43,7 @@
   </p>
   <div class="form-footer">
     <a href="/users/index.html" class="text-link">Cancel</a>
-    <button type="submit" class="button">Save profile ↗</button>
+    <button type="submit" class="button">Save profile {{template "icon" "arrow-up-right"}}</button>
   </div>
 </form>
 <form id="password-form" class="panel stack-form editor-form" hidden>

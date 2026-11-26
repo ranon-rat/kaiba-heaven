@@ -43,10 +43,12 @@ function updateShell(user: User): void {
     node.hidden = user.role_id !== Role.Superadmin;
   }
   const pathname = location.pathname;
+  const profileID = new URLSearchParams(location.search).get("id");
+  const ownProfile = profileID === null || Number(profileID) === user.id;
   for (const anchor of document.querySelectorAll<HTMLAnchorElement>("[data-nav]")) {
     const section = anchor.dataset.nav;
     const active = section === "profile"
-      ? pathname === "/index.html" || pathname === "/" || pathname === "/users/profile.html"
+      ? ownProfile && (pathname === "/index.html" || pathname === "/" || pathname === "/users/profile.html")
       : section === "users"
         ? pathname === "/users/index.html" || pathname === "/users/edit.html"
         : pathname.startsWith(`/${section}/`);

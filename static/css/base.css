@@ -127,13 +127,62 @@ label {
   color: var(--red);
 }
 .icon {
-  display: inline-grid;
-  place-items: center;
+  display: inline-block;
   width: 20px;
   height: 20px;
-  font-size: 18px;
-  line-height: 1;
   flex: 0 0 auto;
+  vertical-align: middle;
+  background-color: currentColor;
+  -webkit-mask: var(--icon-url) center / contain no-repeat;
+  mask: var(--icon-url) center / contain no-repeat;
+}
+.icon-menu {
+  --icon-url: url("/svgs/menu.svg");
+}
+.icon-user {
+  --icon-url: url("/svgs/user.svg");
+}
+.icon-users {
+  --icon-url: url("/svgs/users.svg");
+}
+.icon-music {
+  --icon-url: url("/svgs/music.svg");
+}
+.icon-playlist {
+  --icon-url: url("/svgs/playlist.svg");
+}
+.icon-posts {
+  --icon-url: url("/svgs/posts.svg");
+}
+.icon-tag {
+  --icon-url: url("/svgs/tag.svg");
+}
+.icon-shield {
+  --icon-url: url("/svgs/shield.svg");
+}
+.icon-logout {
+  --icon-url: url("/svgs/logout.svg");
+}
+.icon-close {
+  --icon-url: url("/svgs/close.svg");
+}
+.icon-next-track {
+  --icon-url: url("/svgs/next-track.svg");
+}
+.icon-queue {
+  --icon-url: url("/svgs/queue.svg");
+}
+.icon-play {
+  --icon-url: url("/svgs/play.svg");
+}
+.icon-arrow-left {
+  --icon-url: url("/svgs/arrow-left.svg");
+}
+.icon-arrow-right {
+  --icon-url: url("/svgs/arrow-right.svg");
+}
+.icon-arrow-up-right {
+  --icon-url: url("/svgs/arrow-up-right.svg");
 }
 .sr-only {
   position: absolute;

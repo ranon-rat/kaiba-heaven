@@ -13,7 +13,7 @@
       <span class="field-label">SEARCH BY TITLE</span>
       <input name="search_title" type="search" placeholder="{{.Placeholder}}" autocomplete="off">
     </label>
-    <button type="submit" class="button">Search <span aria-hidden="true">↗</span>
+    <button type="submit" class="button">Search {{template "icon" "arrow-up-right"}}
     </button>
   </div>
   <details class="filters" open>
@@ -59,8 +59,8 @@
 {{end}}
 {{define "pagination"}}
 <div class="pagination" aria-label="Pagination">
-  <button type="button" class="button button-secondary button-small" data-previous disabled>← Previous</button>
+  <button type="button" class="button button-secondary button-small" data-previous disabled>{{template "icon" "arrow-left"}} Previous</button>
   <span data-page-label class="mono muted small">Page 1</span>
-  <button type="button" class="button button-secondary button-small" data-next disabled>Next →</button>
+  <button type="button" class="button button-secondary button-small" data-next disabled>Next {{template "icon" "arrow-right"}}</button>
 </div>
 {{end}}

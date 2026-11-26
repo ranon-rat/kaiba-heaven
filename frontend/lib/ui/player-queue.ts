@@ -1,5 +1,6 @@
 import type { Music } from "../api/types.js";
 import { button, element, find } from "../dom.js";
+import { icon } from "./icons.js";
 
 interface QueueState {
   tracks: Music[];
@@ -58,7 +59,7 @@ export function updateQueue(state: QueueState, select: (track: Music) => void): 
       const text = element("span", "queue-track-text");
       text.append(element("strong", "", track.title || "Untitled"));
       text.append(element("small", "muted", track.created_by_username ?? "Deleted member"));
-      control.append(element("span", "queue-play", "▶"), text);
+      control.append(icon("play", "queue-play"), text);
       item.append(control);
       list.append(item);
     }

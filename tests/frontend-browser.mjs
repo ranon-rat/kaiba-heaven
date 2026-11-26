@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -7,6 +8,10 @@ import path from "node:path";
 
 const root = path.resolve("static");
 const observed = [];
+const challenges = new Map();
+const solvedProofs = new Map();
+let nextProofZeros = 2;
+let failNextChallenge = false;
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jU1sAAAAASUVORK5CYII=", "base64");
 const audio = Buffer.alloc(44 + 8000 * 30);
 audio.write("RIFF", 0);
@@ -91,7 +96,7 @@ const server = createServer(async (req, res) => {
       chunks.push(chunk);
     }
     const raw = Buffer.concat(chunks).toString();
-    const recorded = { method: req.method, path: pathname, query: url.search, token: req.headers.authorization, raw };
+    const recorded = { method: req.method, path: pathname, query: url.search, token: req.headers.authorization, proof: req.headers['x-proof-of-work'], raw };
     observed.push(recorded);
     const json = (value, status = 200) => {
       res.writeHead(status, { "Content-Type": "application/json" });
@@ -99,6 +104,47 @@ const server = createServer(async (req, res) => {
     };
     const role = Number(req.headers.authorization?.replace("Bearer role-", ""));
     const valid = [1, 2, 3].includes(role);
+    if (pathname === '/proof-of-work/') {
+      if (req.method === 'GET') {
+        if (failNextChallenge) {
+          failNextChallenge = false;
+          json({message: 'Verification unavailable. Please try again.'}, 503);
+          return;
+        }
+        const intention = Number(url.searchParams.get('intention'));
+        const jwt = randomUUID();
+        const challenge = randomBytes(32).toString('hex');
+        const zeros = nextProofZeros;
+        nextProofZeros = 2;
+        challenges.set(jwt, {challenge, intention, zeros});
+        await sleep(30);
+        json({jwt_challenge: jwt, challenge_string: challenge, min_zeros: zeros});
+      } else {
+        const input = JSON.parse(raw);
+        const challenge = challenges.get(input.jwt_challenge);
+        challenges.delete(input.jwt_challenge);
+        if (!challenge || typeof input.Nonce !== 'string' || !createHash('sha256').update(challenge.challenge + input.Nonce).digest('hex').startsWith('0'.repeat(challenge.zeros))) {
+          json({message: 'Invalid solution'}, 400);
+          return;
+        }
+        const token = randomUUID();
+        solvedProofs.set(token, challenge.intention);
+        res.writeHead(200, {'Content-Type': 'text/plain; charset=utf-8'});
+        res.end(token);
+      }
+      return;
+    }
+    const intention = new Map([
+      ['/public/login', 0], ['/users/password-change', 1], ['/public/password-reset', 2],
+    ]).get(pathname);
+    if (intention !== undefined) {
+      const proof = req.headers['x-proof-of-work']?.replace(/^Bearer /, '');
+      if (!solvedProofs.has(proof) || solvedProofs.get(proof) !== intention) {
+        json({message: 'Missing, reused or incorrect proof'}, 401);
+        return;
+      }
+      solvedProofs.delete(proof);
+    }
     if (pathname === "/public/login") {
       const input = JSON.parse(raw);
       if (input.password !== "password") {
@@ -397,11 +443,31 @@ try {
   assert.ok(backgroundManifest.includes('/images/red%20circuit.jpg'));
   assert.ok(backgroundManifest.includes('/images/chinese%20dragon.gif'));
   await evaluate("window.confirm = () => true");
+  // Leaving a page cancels a hard challenge before it sends a login or solution.
+  nextProofZeros = 64;
+  await evaluate(`document.querySelector('[name=username]').value='superadmin'; document.querySelector('[name=password]').value='wrong'; document.querySelector('#auth-form').requestSubmit()`);
+  await waitFor("document.querySelector('#auth-form button').disabled");
+  await sleep(100);
+  await evaluate("document.querySelector('.login-panel a[href=\"/password-reset/index.html\"]').click()");
+  await waitFor("document.body.dataset.screen === 'password-reset'");
+  await sleep(100);
+  assert.equal(observed.filter(item => item.path === '/public/login').length, 0);
+  assert.equal(observed.filter(item => item.path === '/proof-of-work/' && item.method === 'POST').length, 0);
+  await evaluate("document.querySelector('.login-panel a[href=\"/login/index.html\"]').click()");
+  await waitFor("document.body.dataset.screen === 'login'");
+  failNextChallenge = true;
+  const challengesBefore = observed.filter(item => item.path === '/proof-of-work/' && item.method === 'GET').length;
+  await evaluate(`document.querySelector('[name=username]').value='superadmin'; document.querySelector('[name=password]').value='wrong'; document.querySelector('#auth-form').requestSubmit(); document.querySelector('#auth-form').requestSubmit()`);
+  await waitFor("document.querySelector('#auth-status').textContent.includes('Verification unavailable') && !document.querySelector('#auth-form button').disabled");
+  assert.equal(observed.filter(item => item.path === '/proof-of-work/' && item.method === 'GET').length, challengesBefore + 1);
   await evaluate(`document.querySelector('[name=username]').value='superadmin'; document.querySelector('[name=password]').value='wrong'; document.querySelector('#auth-form').requestSubmit()`);
   await waitFor("document.querySelector('#auth-status').textContent.includes('Password is not valid')");
   await evaluate(`document.querySelector('[name=password]').value='password'; document.querySelector('#auth-form').requestSubmit()`);
   await waitFor("location.pathname === '/users/profile.html' && document.querySelector('#profile h1')?.textContent === 'Network Member'");
   assert.equal(await evaluate("localStorage.getItem('kaiba.token')"), "role-1");
+  const loginProofs = observed.filter(item => item.path === '/public/login').map(item => item.proof);
+  assert.equal(loginProofs.length, 2);
+  assert.equal(new Set(loginProofs).size, 2, 'Each login attempt needs a fresh proof');
   assert.equal(await evaluate("document.querySelector('[data-nav=profile]').getAttribute('aria-current')"), "page");
   await route("/users/profile.html?id=3", "#profile h1");
   assert.equal(await evaluate("document.querySelector('[data-nav=profile]').hasAttribute('aria-current')"), false);
@@ -439,6 +505,11 @@ try {
     await send('Input.dispatchMouseEvent', {type: 'mouseReleased', x: point.x, y: point.y, button: 'left', clickCount: 1});
     await waitFor(`location.href === ${JSON.stringify(point.href)} && Boolean(document.querySelector(${JSON.stringify(detail)}))`);
   }
+  await route('/users/edit.html?id=3', '#password-form');
+  await waitFor("!document.querySelector('#password-form').hidden");
+  await evaluate(`document.querySelector('#password-form [name=new_password]').value='new-password'; document.querySelector('#password-form [name=confirmation]').value='new-password'; document.querySelector('#password-form').requestSubmit()`);
+  await waitFor("document.querySelector('#password-status').textContent === 'Password changed.'");
+  assert.ok(observed.some(item => item.path === '/users/password-change' && item.token === 'Bearer role-1' && item.proof && JSON.parse(item.raw).user_id === 3));
   await route("/music/index.html", ".music-card");
   await waitFor("document.querySelector('.music-card img')?.complete");
   await waitFor("document.querySelector('.brand-mark').naturalWidth > 0");
@@ -774,10 +845,12 @@ try {
   await waitFor("document.querySelector('#auth-status').textContent.includes('do not match')");
   await evaluate(`document.querySelector('[name=confirmation]').value='new-password'; document.querySelector('#auth-form').requestSubmit()`);
   await waitFor("document.querySelector('#auth-status').textContent.includes('Request sent')");
+  assert.ok(observed.some(item => item.path === '/public/password-reset' && item.proof));
+  assert.deepEqual([...new Set(observed.filter(item => item.path === '/proof-of-work/' && item.method === 'GET').map(item => Number(new URLSearchParams(item.query).get('intention'))))].sort(), [0, 1, 2]);
   assert.ok(observed.some((item) => item.path === "/music/track.wav" && item.token === "Bearer role-1"));
   assert.ok(observed.some((item) => item.path === "/uploads/avatar.png" && item.token === "Bearer role-1"));
   assert.deepEqual(errors, [], "Uncaught browser exceptions");
-  console.log("PASS: posts and music CRUD, role permission matrix, queued search/playlist playback, lazy next page, looping, manual next, interactive upcoming queue, player discussion links, login, recovery, role menus, user permissions, music publishing (validation, error recovery, authenticated payload and redirect), search, Markdown/XSS, replies, protected media, persistent playback, mobile layout and logout.");
+  console.log("PASS: proof of work (all intentions, fresh tokens, retries and cancellation), posts and music CRUD, role permission matrix, queued search/playlist playback, lazy next page, looping, manual next, interactive upcoming queue, player discussion links, login, recovery, role menus, user permissions, music publishing (validation, error recovery, authenticated payload and redirect), search, Markdown/XSS, replies, protected media, persistent playback, mobile layout and logout.");
   console.log("Screenshots: /tmp/kaiba-{login,music}-{desktop,mobile}.png");
 } finally {
   socket?.close();

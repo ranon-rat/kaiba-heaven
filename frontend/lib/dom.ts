@@ -61,6 +61,9 @@ export async function submit(
   action: () => Promise<void>,
 ): Promise<void> {
   const submitter = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+  if (submitter?.disabled) {
+    return;
+  }
   status.hidden = true;
   if (submitter) {
     submitter.disabled = true;

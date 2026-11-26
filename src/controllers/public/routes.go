@@ -15,10 +15,11 @@ import (
 	"golang.org/x/sync/semaphore"
 )
 
+// the semaphore just makes it so there is only a limited
+// amount of calls in multiple threads
 var semLogin = semaphore.NewWeighted(4)
 
 func PostLogin(c fiber.Ctx) error {
-
 	if err := semLogin.Acquire(context.TODO(), 1); err != nil {
 		return globalsH.ManageErrors(c, fiber.StatusInternalServerError, "failed aquiring semaphore", err)
 	}

@@ -24,9 +24,9 @@ var (
 	DefaultPassword     = "1234"
 	Signature           = "1234"
 	JsRuntime           = ""
-	ZerosLogin          = 6
-	ZerosPasswordChange = 6
-	ZerosForgotPassword = 7
+	ZerosLogin          = 4
+	ZerosPasswordChange = 4
+	ZerosForgotPassword = 5
 )
 
 func init() {

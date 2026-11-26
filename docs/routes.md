@@ -18,13 +18,45 @@ El código actual devuelve `400` ante errores de lectura o validación, `401` an
 
 | Método | Ruta | Acceso | Entrada | Resultado |
 | --- | --- | --- | --- | --- |
-| POST | `/public/login` | Sin sesión válida | JSON: `username`, `password` | `{"token":"..."}`. Rechaza cuentas desactivadas. |
-| POST | `/public/password-reset` | Sin sesión válida | JSON: `username`, `new_password` | Crea o reemplaza una solicitud que vence en una hora. No cambia aún la contraseña. |
+| POST | `/public/login` | Sin sesión válida; PoW `0` | JSON: `username`, `password`; cabecera `X-Proof-Of-Work` | `{"token":"..."}`. Rechaza cuentas desactivadas. |
+| POST | `/public/password-reset` | Sin sesión válida; PoW `2` | JSON: `username`, `new_password`; cabecera `X-Proof-Of-Work` | Crea o reemplaza una solicitud que vence en una hora. No cambia aún la contraseña. |
 | DELETE | `/public/unlog` | Con sesión | Sin cuerpo | Revoca la sesión actual y la guarda en SQLite. |
 | GET | `/public/me` | Con sesión | Sin parámetros | Datos básicos del usuario autenticado. |
 | GET | `/password-resets/` | Superadmin | Query opcional: `search` | Lista solicitudes vigentes por nombre de usuario. |
 | GET | `/password-resets/validate` | Superadmin | Query: `id` de solicitud | Aplica la contraseña y elimina la solicitud. No permite aprobar la propia. **Modifica datos aunque use GET.** |
 | DELETE | `/password-resets/delete` | Superadmin | Query: `id` de solicitud | Elimina la solicitud. |
+
+## Proof of work
+
+Antes de iniciar sesión, solicitar una contraseña o cambiarla, resuelve un desafío para esa operación. El token de PoW es distinto del token de sesión y se envía en `X-Proof-Of-Work: Bearer <token>`. La cabecera también admite el token sin `Bearer`.
+
+| Método | Ruta | Acceso | Entrada | Resultado |
+| --- | --- | --- | --- | --- |
+| GET | `/proof-of-work/` | Público | Query obligatoria: `intention` (`0`, `1` o `2`) | JSON: `jwt_challenge`, `challenge_string`, `min_zeros`. |
+| POST | `/proof-of-work/` | Público | JSON: `jwt_challenge`, `Nonce` como texto | JWT de PoW como **texto plano**, sin objeto JSON ni comillas. |
+
+| `intention` | Operación | Configuración del servidor | Valor predeterminado |
+| --- | --- | --- | --- |
+| `0` | `POST /public/login` | `ZEROS_LOGIN` | `6` |
+| `1` | `PUT /users/password-change` | `ZEROS_PASSWORD_CHANGE` | `6` |
+| `2` | `POST /public/password-reset` | `ZEROS_FORGOT_PASSWORD` | `7` |
+
+1. Pide un desafío con la intención de la operación.
+2. Busca un nonce cuyo hash `SHA-256(challenge_string + nonce)` empiece con al menos `min_zeros` ceros **hexadecimales**. Concatena ambos textos sin separador y codifica el resultado como UTF-8. El frontend prueba enteros decimales desde `"0"`.
+3. Envía `{"jwt_challenge":"...","Nonce":"..."}` a `POST /proof-of-work/`. Conserva el nonce como texto y usa la clave `Nonce` con mayúscula inicial.
+4. Lee la respuesta con `response.text()` y envía ese token en la cabecera `X-Proof-Of-Work` de la operación. Para cambiar una contraseña, incluye también `Authorization: Bearer <token de sesión>`.
+
+El desafío vence a los cinco minutos. El JWT resuelto vence a los dos minutos y solo sirve para su intención. Cada token admite un uso. El middleware lo consume antes de ejecutar la operación, aunque después falle el login o la escritura. Obtén un desafío nuevo para cada intento.
+
+Después de validar el JWT del desafío, el servidor lo marca como usado aunque el nonce sea incorrecto. Un desafío inválido, vencido o repetido, o un nonce incorrecto, produce `400`. Un token de PoW ausente, inválido, vencido, repetido o de otra intención produce `401` en la operación protegida.
+
+### Frontend
+
+`frontend/lib/api/proof.ts` obtiene y envía los desafíos. `frontend/lib/proof/worker.ts` busca el nonce con `crypto.subtle.digest("SHA-256", ...)`, sin bloquear la interfaz. Web Crypto requiere HTTPS o localhost.
+
+Las funciones `login`, `requestPassword` y `changePassword` resuelven el PoW antes de enviar sus solicitudes. El formulario muestra `Verifying…` y desactiva el botón durante el proceso. Al cambiar de página, cancela el cálculo y las solicitudes pendientes. El frontend limita cada cálculo a cuatro minutos y permite volver a intentarlo si falla. Una dificultad mayor requiere más tiempo; el cliente usa el `min_zeros` que devuelve el servidor.
+
+El token de PoW se mantiene en memoria hasta enviar la operación. No se guarda en `localStorage` ni se reutiliza. El token de sesión conserva su almacenamiento habitual.
 
 ## Usuarios
 
@@ -37,7 +69,7 @@ Todas las rutas de este grupo requieren sesión.
 | GET | `/users/search` | Query: ver filtros abajo | `{"hasMore":true,"users":[...]}`. `hasMore` indica que se recibieron 18 filas; no garantiza otra página. |
 | POST | `/users/new-user` | `username`, `name`, `role_id`, `password`; imágenes opcionales | Superadmin crea cualquier rol. Admin crea usuarios normales. Devuelve `id`. |
 | PUT | `/users/individual` | `id`, `username`, `name`, `role_id`; imágenes opcionales | Normal edita su cuenta; admin edita cuentas normales; superadmin edita cualquier cuenta. No se permite cambiar el propio rol. Un admin no puede cambiar roles. |
-| PUT | `/users/password-change` | JSON: `user_id`, `new_password` | Normal y admin cambian su propia contraseña. Superadmin puede cambiar cualquiera. Invalida los tokens anteriores del usuario afectado. |
+| PUT | `/users/password-change` | JSON: `user_id`, `new_password`; cabecera `X-Proof-Of-Work` con intención `1` | Normal y admin cambian su propia contraseña. Superadmin puede cambiar cualquiera. Invalida los tokens anteriores del usuario afectado. |
 | POST | `/users/disable` | JSON: `id`, `disable`, `disabled_description` opcional | Admin desactiva o reactiva normales; superadmin puede hacerlo con otros usuarios. No se permite desactivar la propia cuenta. |
 
 `username` y `name` requieren entre 8 y 255 caracteres en altas y actualizaciones. La contraseña de alta es obligatoria. Los archivos multipart se llaman `profile_picture` y `banner_picture`, con un máximo de uno por campo. Omitir archivos al actualizar conserva las imágenes actuales.
@@ -121,9 +153,23 @@ Los archivos subidos admitidos son JPEG, PNG, GIF, WebP y WebM, con un máximo d
 
 ## Ejemplos
 
+Para obtener un token de PoW de login, pide primero un desafío y calcula su nonce como se indica arriba:
+
+```sh
+curl 'http://localhost:8080/proof-of-work/?intention=0'
+
+# Sustituye ambos valores por el JWT del desafío y el nonce calculado.
+curl -X POST http://localhost:8080/proof-of-work/ \
+  -H 'Content-Type: application/json' \
+  -d '{"jwt_challenge":"<JWT_DEL_DESAFIO>","Nonce":"<NONCE_CALCULADO>"}'
+```
+
+Guarda la respuesta de texto plano en `PROOF_TOKEN` y úsala una sola vez:
+
 ```sh
 curl -X POST http://localhost:8080/public/login \
   -H 'Content-Type: application/json' \
+  -H "X-Proof-Of-Work: Bearer $PROOF_TOKEN" \
   -d '{"username":"miusuario","password":"micontraseña"}'
 
 curl 'http://localhost:8080/music/search?search_title=Song&page=1&asc=true' \

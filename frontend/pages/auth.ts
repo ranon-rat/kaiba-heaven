@@ -2,10 +2,12 @@ import { login, requestPassword } from "../lib/api/session.js";
 import { setToken } from "../lib/api/base.js";
 import { find, formValue, notice, submit } from "../lib/dom.js";
 import { navigate } from "../lib/navigation.js";
+import { pageSignal } from "../lib/page-signal.js";
 
 export function mountAuth(reset: boolean): void {
   const form = find<HTMLFormElement>("#auth-form");
   const status = find<HTMLElement>("#auth-status");
+  const signal = pageSignal();
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     void submit(form, status, async () => {
@@ -16,11 +18,16 @@ export function mountAuth(reset: boolean): void {
         if (password !== confirmation) {
           throw new Error("The passwords do not match.");
         }
-        await requestPassword(username, password);
+        notice(status, "Verifying…");
+        await requestPassword(username, password, signal);
         form.reset();
         notice(status, "Request sent. A superadmin must approve your new password.", "success");
       } else {
-        const result = await login(username, password);
+        notice(status, "Verifying…");
+        const result = await login(username, password, signal);
+        if (!form.isConnected || signal.aborted) {
+          return;
+        }
         setToken(result.token);
         await navigate("/users/profile.html");
       }

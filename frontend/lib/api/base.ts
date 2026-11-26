@@ -9,6 +9,8 @@ interface Options {
   query?: Query;
   public?: boolean;
   signal?: AbortSignal;
+  proof?: string;
+  response?: "text";
 }
 
 export function getToken(): string | null {
@@ -49,6 +51,9 @@ function messageFrom(value: unknown): string | null {
 
 export async function request<T>(path: string, options: Options = {}): Promise<T> {
   const headers = new Headers({ Accept: "application/json" });
+  if (options.proof) {
+    headers.set("X-Proof-Of-Work", `Bearer ${options.proof}`);
+  }
   const token = getToken();
   if (!options.public && token) {
     headers.set("Authorization", `Bearer ${token}`);
@@ -68,10 +73,14 @@ export async function request<T>(path: string, options: Options = {}): Promise<T
     cache: "no-store",
   });
   const contentType = response.headers.get("Content-Type") ?? "";
-  if (!contentType.includes("application/json")) {
+  let result: unknown;
+  if (contentType.includes("application/json")) {
+    result = await response.json();
+  } else if (options.response === "text" && response.ok && contentType.includes("text/plain")) {
+    result = await response.text();
+  } else {
     throw new Error("The API returned an unexpected response. Please try again.");
   }
-  const result: unknown = await response.json();
   if (!response.ok) {
     throw Object.assign(new Error(messageFrom(result) ?? `Request failed (${response.status}).`), { status: response.status });
   }

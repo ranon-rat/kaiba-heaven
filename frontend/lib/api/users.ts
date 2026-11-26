@@ -1,5 +1,6 @@
 import { request, type Query } from "./base.js";
 import type { User } from "./types.js";
+import { createProof, ProofIntention } from "./proof.js";
 
 export function me(): Promise<User> {
   return request("/users/me");
@@ -24,9 +25,11 @@ export function disableUser(id: number, disable: boolean): Promise<{ message: st
   return request("/users/disable", { method: "POST", body: { id, disable } });
 }
 
-export function changePassword(userID: number, newPassword: string): Promise<{ message: string }> {
+export async function changePassword(userID: number, newPassword: string, signal?: AbortSignal): Promise<{ message: string }> {
+  const proof = await createProof(ProofIntention.ChangePassword, signal);
   return request("/users/password-change", {
     method: "PUT",
     body: { user_id: userID, new_password: newPassword },
+    proof, signal,
   });
 }

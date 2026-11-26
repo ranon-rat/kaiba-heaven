@@ -7,6 +7,7 @@ import type { User } from "../lib/api/types.js";
 import { button, element, errorMessage, find, formValue, link, notice, submit } from "../lib/dom.js";
 import { image } from "../lib/media.js";
 import { navigate } from "../lib/navigation.js";
+import { pageSignal } from "../lib/page-signal.js";
 import { canDisableUser, canEditUser, roleLabel } from "../lib/permissions.js";
 import { musicCard, postCard, userCard } from "../lib/ui/cards.js";
 import { setupSearch } from "../lib/ui/search.js";
@@ -140,6 +141,7 @@ export async function mountUserEditor(viewer: User): Promise<void> {
     }
   }
   passwordForm.hidden = isNew || (viewer.role_id !== Role.Superadmin && target?.id !== viewer.id);
+  const passwordSignal = pageSignal();
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     void submit(form, status, async () => {
@@ -168,7 +170,11 @@ export async function mountUserEditor(viewer: User): Promise<void> {
       if (password !== body.get("confirmation")) {
         throw new Error("The passwords do not match.");
       }
-      await api.changePassword(id, password);
+      notice(passwordStatus, "Verifying…");
+      await api.changePassword(id, password, passwordSignal);
+      if (!passwordForm.isConnected || passwordSignal.aborted) {
+        return;
+      }
       if (id === viewer.id) {
         clearToken();
         await navigate("/login/index.html");

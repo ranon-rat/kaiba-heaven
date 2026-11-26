@@ -34,7 +34,9 @@ export async function mountPost(viewer: User): Promise<void> {
   content.append(markdown(post.content));
   root.replaceChildren(heading);
   if (post.thumbnail_url) {
-    root.append(image(post.thumbnail_url, post.title, "post-hero artwork"));
+    const background = image(post.thumbnail_url, "", "post-background");
+    background.setAttribute("aria-hidden", "true");
+    root.prepend(background);
   }
   root.append(content);
   const actions = await contentActions(viewer, {

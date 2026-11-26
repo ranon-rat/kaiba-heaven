@@ -119,30 +119,8 @@
   flex-direction: column;
 }
 .topbar {
-  min-height: 77px;
-  border-bottom: 1px solid var(--line);
-  display: flex;
+  display: none;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 0 44px;
-  background: #0b0b0dc4;
-}
-.topbar-location, .topbar-account {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  font: .6rem var(--font-body);
-  letter-spacing: .09em;
-  color: #a39aa3;
-}
-.divider-slash {
-  color: var(--red);
-}
-.status-dot {
-  width: 5px;
-  height: 5px;
-  background: #8ba798;
 }
 #page {
   flex: 1;
@@ -251,6 +229,7 @@ body[data-auth="public"] #page {
     margin-left: 0;
   }
   .topbar {
+    display: flex;
     min-height: 65px;
     padding: 0 20px;
     position: sticky;
@@ -260,9 +239,6 @@ body[data-auth="public"] #page {
   }
   .mobile-menu {
     display: flex !important;
-  }
-  .topbar-location .eyebrow, .divider-slash {
-    display: none;
   }
   #page {
     padding: 30px 20px 45px;

@@ -33,7 +33,7 @@ export function musicCard(
   const cover = link("", detailURL, "cover-link");
   cover.append(image(track.thumbnail_url, track.title));
   const info = element("div", "music-card-info");
-  info.append(link(track.title || "Untitled", cover.href, "card-title"));
+  info.append(link(track.title || "Untitled", cover.href, "card-title card-primary"));
   info.append(element("p", "muted small", track.subtitle));
   info.append(author(track.created_by_username, track.created_by));
   info.append(tags(track.categories, track.keywords));
@@ -57,7 +57,7 @@ export function postCard(post: Post): HTMLElement {
   cover.append(image(post.thumbnail_url, post.title));
   const info = element("div", "post-card-info");
   info.append(element("span", "eyebrow", dateLabel(post.created_at) || "POST"));
-  info.append(link(post.title || "Untitled", cover.href, "card-title"));
+  info.append(link(post.title || "Untitled", cover.href, "card-title card-primary"));
   info.append(author(post.created_by_username, post.created_by));
   info.append(tags(post.categories, post.keywords));
   const read = link("Read post ", cover.href, "text-link small");
@@ -74,7 +74,7 @@ export function userCard(user: User): HTMLElement {
   const info = element("div", "user-card-info");
   const profile = image(user.profile_picture_url, user.username, "avatar avatar-large");
   info.append(profile, element("span", "tag", roleLabel(user.role_id)));
-  info.append(link(user.name, cover.href, "card-title"));
+  info.append(link(user.name, cover.href, "card-title card-primary"));
   info.append(element("p", "muted small", `@${user.username}`));
   if (user.disable) {
     info.append(element("span", "tag tag-category", "Disabled"));

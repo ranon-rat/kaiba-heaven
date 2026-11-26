@@ -1,12 +1,14 @@
 body[data-screen="login"]::before {
   background-image: linear-gradient(#0b080b9c, #0b080bc4), var(--section-background, url("/images/walking%20by.jpg"));
 }
+
 .login-screen {
   display: grid;
   place-items: center;
   min-height: 100dvh;
   padding: 24px;
 }
+
 .login-panel {
   width: 100%;
   max-width: 360px;
@@ -15,6 +17,7 @@ body[data-screen="login"]::before {
   border: 1px solid #49303a;
   border-top: 2px solid var(--red);
 }
+
 .login-panel .button {
   justify-content: center;
 }
@@ -24,6 +27,7 @@ body[data-screen="login"]::before {
   display: grid;
   grid-template-columns: 1.12fr 1fr;
 }
+
 .auth-visual {
   position: relative;
   min-height: 720px;
@@ -35,6 +39,7 @@ body[data-screen="login"]::before {
   background: linear-gradient(180deg, #120d15a6 0%, #110b1199 35%, #16090fef 100%), var(--section-background, url("/images/walking%20by.jpg")) center / cover;
   overflow: hidden;
 }
+
 .auth-visual::after {
   content: "";
   position: absolute;
@@ -45,16 +50,20 @@ body[data-screen="login"]::before {
   background: linear-gradient(#e1324270, transparent);
   pointer-events: none;
 }
+
 .auth-brand {
   width: fit-content;
 }
+
 .auth-visual-copy {
   padding: 60px 0 70px 24px;
 }
+
 .auth-visual-copy .eyebrow {
   color: #e8a5b3;
   font-size: .56rem;
 }
+
 .auth-visual-copy h1 {
   margin: 23px 0;
   font-size: clamp(3rem, 5.7vw, 5.8rem);
@@ -62,13 +71,16 @@ body[data-screen="login"]::before {
   line-height: 1.02;
   letter-spacing: -.065em;
 }
+
 .auth-visual-copy h1 span {
   color: #f5505c;
 }
-.auth-visual-copy > p:last-child {
+
+.auth-visual-copy>p:last-child {
   color: #c5aab9;
   font-size: .82rem;
 }
+
 .auth-visual-footer {
   display: flex;
   justify-content: space-between;
@@ -79,6 +91,7 @@ body[data-screen="login"]::before {
   font: .57rem var(--font-body);
   letter-spacing: .16em;
 }
+
 .auth-form-panel {
   align-self: center;
   max-width: 560px;
@@ -86,6 +99,7 @@ body[data-screen="login"]::before {
   margin: auto;
   padding: 54px 66px;
 }
+
 .auth-form-top {
   display: flex;
   align-items: center;
@@ -95,27 +109,33 @@ body[data-screen="login"]::before {
   border-bottom: 1px solid #50242e;
   color: #a07886;
 }
+
 .auth-form-panel h2 {
   margin: 15px 0;
   font-size: clamp(2rem, 3.1vw, 2.9rem);
   font-weight: 550;
   letter-spacing: -.055em;
 }
+
 .auth-intro {
   margin-bottom: 34px;
   font-size: .85rem;
 }
+
 .auth-form-panel .stack-form {
   gap: 23px;
 }
+
 .auth-form-panel input {
   min-height: 51px;
 }
+
 .auth-secondary {
   text-align: center;
   margin-top: 23px;
   font-size: .75rem;
 }
+
 .auth-footnote {
   margin-top: 55px;
   padding-top: 20px;
@@ -123,15 +143,18 @@ body[data-screen="login"]::before {
   color: #80717f;
   font-size: .67rem;
 }
+
 .profile-panel {
   border: 1px solid var(--line);
   background: #111114;
 }
+
 .profile-banner {
   height: 200px;
   border-bottom: 1px solid #6b2a38;
   background: linear-gradient(90deg, #150d1180, #150d1120), url("/images/soviet%20building-red.jpg") center 45% / cover;
 }
+
 .profile-info {
   display: flex;
   align-items: center;
@@ -139,38 +162,46 @@ body[data-screen="login"]::before {
   padding: 28px;
   gap: 20px;
 }
+
 .profile-identity {
   display: flex;
   align-items: center;
   gap: 23px;
   min-width: 0;
 }
+
 .profile-identity h1 {
   font-size: clamp(1.7rem, 2.7vw, 2.5rem);
   overflow-wrap: anywhere;
   margin: 5px 0;
 }
+
 .avatar-profile {
   width: 85px;
   height: 85px;
   border: 1px solid #864652;
 }
+
 .avatar-profile::before {
   font-size: 2rem;
 }
+
 .profile-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
   justify-content: end;
 }
+
 .editor-form {
   max-width: 850px;
   margin-bottom: 28px;
 }
-.editor-form > .button {
+
+.editor-form>.button {
   justify-self: start;
 }
+
 .track-detail {
   display: flex;
   gap: 35px;
@@ -179,35 +210,49 @@ body[data-screen="login"]::before {
   background: #131115e8;
   border: 1px solid var(--line);
 }
+
 .track-cover {
   width: 210px;
   aspect-ratio: 1;
   flex: 0 0 210px;
 }
+
 .track-info {
   min-width: 0;
 }
+
 .track-info h1 {
   margin: 12px 0;
   font-size: clamp(2rem, 3.5vw, 3rem);
   overflow-wrap: anywhere;
 }
+
 .track-info .tags {
   margin-top: 16px;
 }
+
+.track-source {
+  margin-top: 20px;
+  overflow-wrap: anywhere;
+}
+
 .track-info .button {
   margin-top: 20px;
 }
+
 .track-description {
   margin-top: 30px;
 }
+
 .discussion {
   margin-top: 48px;
 }
+
 .comments-list {
   display: grid;
   gap: 10px;
 }
+
 .comment {
   padding: 18px 20px;
   border: 1px solid #3b2832;
@@ -215,6 +260,7 @@ body[data-screen="login"]::before {
   background: #1b141ae8;
   min-width: 0;
 }
+
 .comment-meta {
   display: flex;
   flex-wrap: wrap;
@@ -222,130 +268,184 @@ body[data-screen="login"]::before {
   gap: 14px;
   margin-bottom: 12px;
 }
+
 .comment-meta .text-button {
   margin-left: auto;
 }
+
 .comment-number {
   color: #da7386;
   font: .66rem var(--font-body);
 }
+
 .comment-form {
   margin-top: 26px;
   padding: 23px;
   border: 1px solid var(--line);
   background: #121215;
 }
+
 .comment-form .form-footer {
   margin-top: 15px;
 }
+
 .markdown {
   overflow-wrap: anywhere;
   line-height: 1.85;
   color: #d4cbd2;
 }
-.markdown p, .markdown ul, .markdown ol, .markdown pre, .markdown blockquote, .markdown table {
+
+.markdown p,
+.markdown ul,
+.markdown ol,
+.markdown pre,
+.markdown blockquote,
+.markdown table {
   margin: 0 0 1em;
 }
-.markdown ul, .markdown ol {
+
+.markdown ul,
+.markdown ol {
   padding-left: 24px;
   list-style: revert;
 }
-.markdown h1, .markdown h2, .markdown h3, .markdown h4, .markdown h5, .markdown h6 {
+
+.markdown h1,
+.markdown h2,
+.markdown h3,
+.markdown h4,
+.markdown h5,
+.markdown h6 {
   font-family: var(--font-body);
   margin: 1.1em 0 .5em;
   line-height: 1.4;
   color: #f3dce4;
   letter-spacing: -.02em;
 }
+
 .markdown h1 {
   font-size: 1.8rem;
 }
+
 .markdown h2 {
   font-size: 1.45rem;
 }
+
 .markdown h3 {
   font-size: 1.2rem;
 }
+
 .markdown a {
   color: #f28c9f;
   text-decoration: underline;
 }
+
 .markdown blockquote {
   padding-left: 18px;
   border-left: 2px solid var(--red);
   color: #a4bc96;
 }
+
 .markdown code {
   background: #252029;
   padding: 2px 5px;
   color: #f0b3c4;
   font-size: .85em;
 }
+
 .markdown pre {
   overflow-x: auto;
   padding: 16px;
   background: #0d0c10;
   border: 1px solid #3d2c37;
 }
+
 .markdown pre code {
   background: transparent;
   padding: 0;
 }
+
 .markdown table {
   display: block;
   overflow-x: auto;
   border-collapse: collapse;
 }
-.markdown td, .markdown th {
+
+.markdown td,
+.markdown th {
   border: 1px solid #49323d;
   padding: 7px 12px;
 }
+
 .markdown hr {
   margin-block: 22px;
   border-color: #59303b;
 }
+
 .comment-body {
   font-size: .86rem;
 }
-.comment-body h1, .comment-body h2 {
+
+.comment-body h1,
+.comment-body h2 {
   font-size: 1rem;
   font-weight: 700;
   color: #edbac8;
 }
-.comment-body h3, .comment-body h4, .comment-body h5, .comment-body h6 {
+
+.comment-body h3,
+.comment-body h4,
+.comment-body h5,
+.comment-body h6 {
   font-size: .9rem;
 }
+
 .post-detail {
   max-width: 900px;
   margin: auto;
 }
+
 .post-heading {
   padding: 12px 0 28px;
 }
+
 .post-heading h1 {
   margin: 14px 0 20px;
   overflow-wrap: anywhere;
 }
+
 .post-heading .tags {
   margin-top: 15px;
 }
-.post-hero {
-  width: 100%;
-  aspect-ratio: 16 / 8;
-  margin-bottom: 30px;
-  border: 1px solid #4c2734;
+
+.post-background {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
 }
+
+.post-background img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: brightness(.55);
+}
+
 .post-content {
   padding: 30px;
   background: #121215ed;
   border: 1px solid var(--line);
 }
+
 .request-list {
   display: grid;
   gap: 14px;
   margin-top: 26px;
 }
-.request-row, .data-row {
+
+.request-row,
+.data-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -354,33 +454,41 @@ body[data-screen="login"]::before {
   border: 1px solid var(--line);
   background: #121215;
 }
+
 .data-row {
   border-width: 0 0 1px;
   padding-inline: 0;
 }
+
 .data-row-title {
   margin-right: auto;
   overflow-wrap: anywhere;
 }
+
 @media (max-width: 1100px) {
   .auth-visual {
     padding: 35px 30px 24px;
   }
+
   .auth-visual::after {
     left: 30px;
   }
+
   .auth-form-panel {
     padding: 38px;
   }
+
   .profile-info {
     align-items: start;
     flex-direction: column;
   }
 }
+
 @media (max-width: 700px) {
   .auth-screen {
     display: block;
   }
+
   .auth-visual {
     min-height: 0;
     height: 265px;
@@ -389,55 +497,74 @@ body[data-screen="login"]::before {
     border-bottom: 1px solid #723340;
     background-position: center 40%;
   }
-  .auth-visual::after, .auth-visual-footer, .auth-visual-copy > p:last-child {
+
+  .auth-visual::after,
+  .auth-visual-footer,
+  .auth-visual-copy>p:last-child {
     display: none;
   }
+
   .auth-visual-copy {
     padding: 20px 0 0;
   }
+
   .auth-visual-copy h1 {
     font-size: 2.7rem;
     margin: 10px 0 0;
   }
+
   .auth-visual-copy .eyebrow {
     font-size: .48rem;
   }
+
   .auth-form-panel {
     max-width: 520px;
     padding: 30px 25px;
   }
+
   .auth-form-top {
     margin-bottom: 28px;
   }
+
   .auth-footnote {
     margin-top: 35px;
   }
+
   .profile-banner {
     height: 150px;
   }
+
   .profile-info {
     padding: 20px;
   }
+
   .profile-identity {
     gap: 16px;
   }
+
   .avatar-profile {
     width: 65px;
     height: 65px;
   }
+
   .track-detail {
     padding: 20px;
     gap: 22px;
     align-items: start;
     flex-direction: column;
   }
+
   .track-cover {
     width: 160px;
     flex-basis: 160px;
   }
-  .post-content, .comment-form, .comment {
+
+  .post-content,
+  .comment-form,
+  .comment {
     padding: 18px;
   }
+
   .request-row {
     align-items: start;
     flex-direction: column;
@@ -447,9 +574,11 @@ body[data-screen="login"]::before {
 .music-publish {
   margin-bottom: 24px;
 }
+
 .music-publish h2 {
   margin-bottom: 22px;
 }
+
 .music-publish fieldset {
   min-width: 0;
   margin: 0;
@@ -463,26 +592,32 @@ body[data-screen="login"]::before {
   gap: 12px;
   margin-top: 20px;
 }
+
 .content-actions:empty {
   display: none;
 }
+
 .content-action-status {
   flex-basis: 100%;
 }
+
 .content-editor {
   max-width: 900px;
 }
+
 .content-editor fieldset {
   min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
 }
+
 .editor-preview {
   margin-top: 16px;
   padding: 18px;
   border: 1px solid var(--line);
 }
+
 .editor-thumbnail {
   width: 180px;
   aspect-ratio: 16 / 9;
@@ -492,10 +627,12 @@ body[data-screen="login"]::before {
   display: grid;
   gap: 16px;
 }
+
 .playlist-description {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
 .playlist-banner {
   height: 190px;
   margin-bottom: 22px;
@@ -505,10 +642,12 @@ body[data-screen="login"]::before {
   font-size: 1.35rem;
   margin-bottom: 12px;
 }
+
 .recovery-description {
   margin-bottom: 24px;
 }
-.login-panel > .text-link {
+
+.login-panel>.text-link {
   display: inline-block;
   margin-top: 20px;
 }

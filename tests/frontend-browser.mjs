@@ -31,7 +31,7 @@ const user = (role = 1) => ({
   role_name: "member",
   disable: false,
   profile_picture_url: "/uploads/avatar.png",
-  profile_banner_url: null,
+  profile_banner_url: "/uploads/banner.png",
   created_at: "2026-11-01T00:00:00Z",
 });
 const track = {
@@ -62,6 +62,7 @@ const post = {
 };
 const posts = [post, ...[3, 2, 4, null].map((owner, index) => ({
   ...post, id: 10 + index, created_by: owner,
+  thumbnail_url: index === 3 ? null : post.thumbnail_url,
   created_by_username: owner === null ? null : 'member-' + owner,
 }))];
 const extraTracks = [3, 2, 4, null].map((owner, index) => ({
@@ -368,6 +369,22 @@ try {
     const result = await send("Page.captureScreenshot", { format: "png" });
     await writeFile(path.join(tmpdir(), `kaiba-${name}.png`), Buffer.from(result.data, "base64"));
   };
+  const checkAvatarLayer = async () => {
+    assert.equal(await evaluate(`(() => {
+      const card = document.querySelector('.user-card');
+      card.scrollIntoView({block: 'center'});
+      const avatar = card.querySelector('.avatar');
+      const banner = card.querySelector('.user-card-banner');
+      const avatarRect = avatar.getBoundingClientRect();
+      const bannerRect = banner.getBoundingClientRect();
+      const overlapTop = Math.max(avatarRect.top, bannerRect.top);
+      const overlapBottom = Math.min(avatarRect.bottom, bannerRect.bottom);
+      if (overlapBottom <= overlapTop) return false;
+      const layers = document.elementsFromPoint(avatarRect.left + avatarRect.width / 2, (overlapTop + overlapBottom) / 2);
+      const foremost = layers.find(node => node.closest('.avatar, .user-card-banner'));
+      return foremost?.closest('.avatar') === avatar;
+    })()`), true, 'The profile photo must appear above the banner');
+  };
   await send("Runtime.enable");
   await send("Page.enable");
   await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
@@ -390,6 +407,37 @@ try {
   assert.equal(await evaluate("document.querySelector('[data-nav=profile]').hasAttribute('aria-current')"), false);
   await route("/users/profile.html?id=1", "#profile h1");
   assert.equal(await evaluate("document.querySelector('[data-nav=profile]').getAttribute('aria-current')"), "page");
+  // Click the empty corner of each card through the browser's actual hit testing.
+  for (const [href, selector, detail] of [
+    ['/users/index.html', '.user-card', '#profile h1'],
+    ['/music/index.html', '.music-card', '#music-detail h1'],
+    ['/posts/index.html', '.post-card', '#post-detail h1'],
+    ['/playlists/index.html', '.post-card', '#playlist-detail h1'],
+  ]) {
+    await route(href, selector);
+    if (selector === '.user-card') {
+      await waitFor("document.querySelector('.user-card .avatar img')?.naturalWidth > 0 && document.querySelector('.user-card-banner img')?.naturalWidth > 0");
+      await checkAvatarLayer();
+      await screenshot('members-desktop');
+      await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+      await checkAvatarLayer();
+      await screenshot('members-mobile');
+      await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+    }
+    const point = await evaluate(`(() => {
+      const card = document.querySelector(${JSON.stringify(selector)});
+      card.scrollIntoView({block: 'center'});
+      const rect = card.getBoundingClientRect();
+      const x = rect.right - 6;
+      const y = rect.bottom - 6;
+      const primary = card.querySelector('.card-primary');
+      return { x, y, href: primary.href, hit: document.elementFromPoint(x, y)?.closest('a')?.href };
+    })()`);
+    assert.equal(point.hit, point.href);
+    await send('Input.dispatchMouseEvent', {type: 'mousePressed', x: point.x, y: point.y, button: 'left', clickCount: 1});
+    await send('Input.dispatchMouseEvent', {type: 'mouseReleased', x: point.x, y: point.y, button: 'left', clickCount: 1});
+    await waitFor(`location.href === ${JSON.stringify(point.href)} && Boolean(document.querySelector(${JSON.stringify(detail)}))`);
+  }
   await route("/music/index.html", ".music-card");
   await waitFor("document.querySelector('.music-card img')?.complete");
   await waitFor("document.querySelector('.brand-mark').naturalWidth > 0");
@@ -456,10 +504,32 @@ try {
   });
   await route('/music/index.html', '.music-card');
   await waitFor("document.querySelectorAll('.music-card').length === 2");
-  await evaluate("document.querySelector('.music-card button').click()");
+  const playPoint = await evaluate(`(() => {
+    const button = document.querySelector('.music-card button');
+    button.scrollIntoView({block: 'center'});
+    const rect = button.getBoundingClientRect();
+    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+  })()`);
+  await send('Input.dispatchMouseEvent', {type: 'mousePressed', ...playPoint, button: 'left', clickCount: 1});
+  await send('Input.dispatchMouseEvent', {type: 'mouseReleased', ...playPoint, button: 'left', clickCount: 1});
   await waitFor("document.querySelector('#audio-player').currentTime > 0");
+  assert.equal(await evaluate('location.pathname'), '/music/index.html');
   await evaluate("window.savedPlayer = document.querySelector('#audio-player')");
   await route("/posts/individual.html?id=1", "#post-detail .markdown strong");
+  await waitFor("document.querySelector('.post-background img')?.naturalWidth > 0");
+  assert.equal(await evaluate(`(() => {
+    const background = document.querySelector('.post-background');
+    const style = getComputedStyle(background);
+    const bounds = background.getBoundingClientRect();
+    return style.position === 'fixed' && Number(style.zIndex) < 0 && style.pointerEvents === 'none'
+      && bounds.width === document.documentElement.clientWidth && bounds.height === innerHeight
+      && !document.querySelector('.post-hero');
+  })()`), true);
+  await screenshot('post-desktop');
+  await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  assert.equal(await evaluate("document.querySelector('.post-background').getBoundingClientRect().width === document.documentElement.clientWidth && document.documentElement.scrollWidth <= innerWidth"), true);
+  await screenshot('post-mobile');
+  await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
   assert.equal(await evaluate("window.savedPlayer === document.querySelector('#audio-player') && !window.savedPlayer.paused"), true);
   assert.equal(await evaluate("Boolean(document.querySelector('#post-detail .markdown script, #post-detail .markdown img, #post-detail .markdown [onerror], #post-detail .markdown a[href^=\"javascript:\"]'))"), false);
   assert.equal(await evaluate("document.querySelector('#post-detail .markdown').textContent.includes('<img src=x onerror=window.xss=true>')"), true);
@@ -470,6 +540,7 @@ try {
   assert.equal(await evaluate("document.querySelector('.comment:last-child strong').textContent"), "A new reply");
   // Create and update a post with multipart fields and a thumbnail.
   await route('/posts/index.html', 'a[href="/posts/edit.html"]');
+  assert.equal(await evaluate("Boolean(document.querySelector('.post-background'))"), false);
   await evaluate("document.querySelector('a[href=\"/posts/edit.html\"]').click()");
   await waitFor("document.querySelector('#post-form')?.hidden === false");
   await evaluate(String.raw`{
@@ -507,6 +578,8 @@ try {
   await evaluate("document.querySelector('[data-delete-content=post]').click()");
   await waitFor("location.pathname === '/posts/index.html'");
   assert.equal(posts.some((entry) => entry.id === newPostID), false);
+  await route('/posts/individual.html?id=13', '#post-detail .markdown');
+  assert.equal(await evaluate("Boolean(document.querySelector('.post-background'))"), false);
   // Update metadata, then delete a playing track.
   await route('/music/comments.html?id=2', '[data-edit-content=track]');
   await evaluate("document.querySelector('[data-edit-content=track]').click()");

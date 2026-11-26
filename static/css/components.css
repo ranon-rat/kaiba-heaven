@@ -251,9 +251,23 @@ a.author:hover {
   gap: 18px;
 }
 .music-card, .post-card, .user-card {
+  position: relative;
   min-width: 0;
   border: 1px solid var(--line);
   background: #121215f2;
+}
+.card-primary::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+:is(.music-card, .post-card, .user-card) :is(a:not(.card-primary, .user-card-banner), button) {
+  position: relative;
+  z-index: 1;
+}
+.card-primary:focus-visible::after {
+  outline: 2px solid var(--red);
+  outline-offset: 4px;
 }
 .music-card {
   display: flex;

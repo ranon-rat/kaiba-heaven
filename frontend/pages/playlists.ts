@@ -25,7 +25,7 @@ export function mountPlaylists(): void {
     const cover = link("", `/playlists/individual.html?id=${playlist.id}`, "cover-link");
     cover.append(image(playlist.thumbnail_url, playlist.name));
     const info = element("div", "post-card-info");
-    info.append(link(playlist.name, cover.href, "card-title"), author(playlist.created_by_username, playlist.created_by));
+    info.append(link(playlist.name, cover.href, "card-title card-primary"), author(playlist.created_by_username, playlist.created_by));
     const open = link("Open playlist ", cover.href);
     open.append(icon("arrow-right"));
     info.append(tags(playlist.categories, playlist.keywords), open);

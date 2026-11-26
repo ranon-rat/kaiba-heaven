@@ -11,6 +11,7 @@ import { image } from "../lib/media.js";
 import { removeFromPlayer, playMusic } from "../lib/player.js";
 import { author, musicCard, tags } from "../lib/ui/cards.js";
 import { contentActions } from "../lib/ui/content-actions.js";
+import { externalLink } from "../lib/ui/external-link.js";
 import { setupComments } from "../lib/ui/comments.js";
 import { contentQuery, setupSearch } from "../lib/ui/search.js";
 import { mountMusicPublisher } from "./music-publish.js";
@@ -81,6 +82,12 @@ export async function mountMusicDetail(viewer: User): Promise<void> {
   info.append(element("p", "muted", track.subtitle));
   info.append(author(track.created_by_username, track.created_by));
   info.append(tags(track.categories, track.keywords));
+  const original = externalLink(track.original_url);
+  if (original) {
+    const source = element("p", "track-source small");
+    source.append(element("span", "field-label", "Original URL"), original);
+    info.append(source);
+  }
   const play = button("Play track", () => {
     play.disabled = true;
     void playDetailQueue(track).catch((error: unknown) => {

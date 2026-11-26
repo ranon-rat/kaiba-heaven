@@ -1,5 +1,5 @@
 body[data-screen="login"]::before {
-  background-image: linear-gradient(#0b080b9c, #0b080bc4), url("/images/walking%20by.jpg");
+  background-image: linear-gradient(#0b080b9c, #0b080bc4), var(--section-background, url("/images/walking%20by.jpg"));
 }
 .login-screen {
   display: grid;
@@ -32,7 +32,7 @@ body[data-screen="login"]::before {
   flex-direction: column;
   justify-content: space-between;
   border-right: 1px solid #6b2a38;
-  background: linear-gradient(180deg, #120d15a6 0%, #110b1199 35%, #16090fef 100%), url("/images/walking%20by.jpg") center / cover;
+  background: linear-gradient(180deg, #120d15a6 0%, #110b1199 35%, #16090fef 100%), var(--section-background, url("/images/walking%20by.jpg")) center / cover;
   overflow: hidden;
 }
 .auth-visual::after {
@@ -486,4 +486,29 @@ body[data-screen="login"]::before {
 .editor-thumbnail {
   width: 180px;
   aspect-ratio: 16 / 9;
+}
+
+.playlist-info {
+  display: grid;
+  gap: 16px;
+}
+.playlist-description {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.playlist-banner {
+  height: 190px;
+  margin-bottom: 22px;
+}
+
+.recovery-title {
+  font-size: 1.35rem;
+  margin-bottom: 12px;
+}
+.recovery-description {
+  margin-bottom: 24px;
+}
+.login-panel > .text-link {
+  display: inline-block;
+  margin-top: 20px;
 }

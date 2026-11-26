@@ -45,7 +45,7 @@ type UserUploads struct {
 }
 type BasicImportantInfo struct {
 	RoleID   roles.Role `json:"role_id" form:"role_id" db:"role_id" `
-	Username string     `json:"username" form:"username" db:"username" validate:"max=255,min=8,required"`
+	Username string     `json:"username" form:"username" db:"username" validate:"max=255,min=3,required"`
 }
 type NewUserBasicInfo struct {
 	BasicImportantInfo

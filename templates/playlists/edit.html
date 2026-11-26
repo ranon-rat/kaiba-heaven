@@ -1,0 +1,23 @@
+{{define "title"}}Playlist editor · Kaiba Heaven{{end}}
+{{define "page"}}playlist-edit{{end}}
+{{define "content"}}
+<a href="/playlists/index.html" class="back-link">← Playlists</a>
+<div class="page-heading"><h1 id="playlist-editor-title" tabindex="-1">New playlist</h1></div>
+<form id="playlist-form" class="panel stack-form content-editor" hidden>
+  <fieldset class="stack-form">
+    <label><span class="field-label">Name</span><input name="name" required maxlength="255"></label>
+    <label><span class="field-label">Description</span><textarea name="description" rows="5"></textarea></label>
+    <div class="form-grid">
+      <label><span class="field-label">Categories (up to 10)</span><input name="categories" placeholder="Separate with commas"></label>
+      <label><span class="field-label">Keywords (up to 20)</span><input name="keywords" placeholder="Separate with commas"></label>
+      <label><span class="field-label">Thumbnail</span><input name="thumbnail" type="file" accept="image/jpeg,image/png,image/gif,image/webp"></label>
+      <label><span class="field-label">Background</span><input name="background" type="file" accept="image/jpeg,image/png,image/gif,image/webp"></label>
+    </div>
+    <div id="playlist-current-images" class="tags"></div>
+    <p class="muted small">Leave images empty to keep the current ones when editing.</p>
+  </fieldset>
+  <p id="playlist-form-status" class="notice" role="status" hidden></p>
+  <div class="form-footer"><a id="playlist-cancel" href="/playlists/index.html" class="button button-secondary">Cancel</a><button type="submit" class="button">Create playlist</button></div>
+</form>
+{{end}}
+{{template "layout" .}}

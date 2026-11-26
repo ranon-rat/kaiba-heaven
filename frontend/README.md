@@ -65,3 +65,9 @@ node tests/frontend-browser.mjs
 The browser test uses Node's built-in modules and a local Google Chrome installation (`CHROME_BIN` can override its path). It runs a temporary server with API fixtures, without modifying the application database. It checks sign-in, recovery, role visibility, permissions, search, Markdown/XSS, comments, authenticated files, playback across navigation, the mobile menu and sign-out. Screenshots are written to the system temporary folder.
 
 The Go router serves generated pages and frontend assets from `DIR_STATIC`. Its dedicated static-route test checks serving and authentication boundaries. See `sections/backend-notes.md` for the remaining database integration observations; passing browser tests with fixtures does not establish that every query works against a real database.
+
+## Playlists and backgrounds
+
+The Playlists section provides search by name, categories and keywords, creation, editing, images and playback. Track membership is managed on a separate music-picker page. Only the playlist owner can add or remove tracks, including when the viewer is an administrator. Metadata editing follows the shared content permissions. There is currently no HTTP route for deleting an entire playlist, so the UI does not offer that action.
+
+`make build-web` discovers supported image files directly inside `static/images/` and writes `images/backgrounds.json`. Each section randomly chooses one background and keeps it across its own pages during navigation. A full reload chooses again. New sections prefer images not yet chosen in that session. Playlist-specific background uploads appear in the playlist header.

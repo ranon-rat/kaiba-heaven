@@ -1,0 +1,24 @@
+{{define "title"}}Playlists · Kaiba Heaven{{end}}
+{{define "page"}}playlists{{end}}
+{{define "content"}}
+<div class="page-heading">
+  <h1 tabindex="-1">Playlists</h1>
+  <a href="/playlists/edit.html" class="button">🎶 New playlist</a>
+</div>
+<form id="search-form" class="panel stack-form">
+  <div class="search-primary">
+    <label class="search-input"><span class="field-label">Name</span><input name="search" type="search" maxlength="255"></label>
+    <button type="submit" class="button">Search</button>
+  </div>
+  <div class="filter-grid">
+    <label><span class="field-label">Categories</span><input name="categories" placeholder="Separate with commas"></label>
+    <label><span class="field-label">Keywords</span><input name="keywords" placeholder="Separate with commas"></label>
+    <label><span class="field-label">Sort by</span><select name="order-by"><option value="0">Recently created</option><option value="1">Recently updated</option></select></label>
+    <label class="checkbox-field"><input name="desc" type="checkbox" value="true"><span>Ascending</span></label>
+  </div>
+</form>
+{{template "results-header" "The playlists"}}
+<div data-results class="post-grid" aria-live="polite"></div>
+{{template "pagination" .}}
+{{end}}
+{{template "layout" .}}

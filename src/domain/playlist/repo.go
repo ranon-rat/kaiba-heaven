@@ -11,4 +11,9 @@ type RepoDB interface {
 	// music playlist
 	NewMusicPlaylist(*MusicPlaylist) error
 	DeleteMusicPlaylist(*MusicPlaylist) error
+	//
+
+	SaveCatKeys(playlistID int, catkeysIDs []int) error
+	SaveCatKey(*SetCatKey) error
+	DeleteCatKeysByID(id int) error
 }

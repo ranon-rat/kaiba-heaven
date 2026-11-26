@@ -72,6 +72,11 @@ const queuedTracks = Array.from({ length: 19 }, (_, index) => ({
   ...track, id: 100 + index, title: 'Queued track ' + (index + 1),
 }));
 const playlistTracks = [track, { ...track, id: 200, title: 'Playlist last track' }];
+const playlists = [
+  {id:7,name:'Friends playlist',description:'Shared music',created_by:1,created_by_username:'superadmin',thumbnail_url:null,background_url:null,categories:'Ambient',keywords:'friends'},
+  {id:9,name:'Member playlist',description:'Music',created_by:3,created_by_username:'normaluser',thumbnail_url:null,background_url:null,categories:null,keywords:null},
+];
+const playlistMembers = new Map([[7, playlistTracks], [9, []]]);
 const canManage = (actor, owner) => actor === 1 || actor === owner || (actor === 2 && (owner === null || owner === 3));
 const catkeys = [{ id: 1, content: "ambient", is_keyword: true }, { id: 2, content: "Notes", is_keyword: false }];
 let replies = [{ id: 1, user_id: 1, username: "superadmin", content: "# A reply\nHello **everyone**.", created_at: "2026-11-01T00:00:00Z" }];
@@ -149,10 +154,47 @@ const server = createServer(async (req, res) => {
       const page = Number(url.searchParams.get("page")) || 1;
       const items = search === "queue" ? queuedTracks : tracks;
       json(search === "empty" ? [] : items.slice((page - 1) * 18, page * 18));
+    } else if (pathname === '/playlist/new' || pathname === '/playlist/put') {
+      const form = await new Response(Buffer.concat(chunks), { headers: {'Content-Type':req.headers['content-type']} }).formData();
+      const existing = playlists.find(item => item.id === Number(form.get('id')));
+      if (pathname === '/playlist/put' && (!existing || !canManage(role, existing.created_by))) {
+        json({message:'Forbidden'},403);
+      } else {
+        const item = existing ?? {id:Math.max(...playlists.map(item=>item.id))+1,created_by:role,created_by_username:user(role).username,thumbnail_url:null,background_url:null};
+        Object.assign(item,{name:form.get('name'),description:form.get('description'),categories:form.getAll('categories').join(', '),keywords:form.getAll('keywords').join(', ')});
+        for (const field of ['thumbnail','background']) {
+          if (form.get(field)) {
+            item[field+'_url']='/uploads/playlist-'+item.id+'-'+field+'.png';
+          }
+        }
+        if (!existing) {
+          playlists.push(item);
+          playlistMembers.set(item.id,[]);
+        }
+        json(existing ? {message:'done'} : {id:item.id});
+      }
+    } else if (pathname === '/playlist/individual') {
+      const item=playlists.find(item=>item.id===Number(url.searchParams.get('id')));
+      json(item ?? {message:'Not found'},item?200:404);
+    } else if (pathname.startsWith('/playlist/members/')) {
+      const input=JSON.parse(raw);
+      const playlist=playlists.find(item=>item.id===input.playlist_id);
+      if (!playlist || playlist.created_by !== role) {
+        json({message:'Forbidden'},401);
+      } else {
+        const members=playlistMembers.get(playlist.id);
+        if (req.method==='POST') {
+          members.push(tracks.find(item=>item.id===input.music_id));
+        } else {
+          const index=members.findIndex(item=>item.id===input.music_id);
+          if(index>=0) members.splice(index,1);
+        }
+        json({message:'done'});
+      }
     } else if (pathname === "/playlist/search") {
-      json([{ id: 7, name: 'Friends playlist' }]);
+      json(playlists.filter(item=>item.name.toLowerCase().includes((url.searchParams.get('search')??'').toLowerCase())));
     } else if (pathname === "/music/playlist") {
-      json(playlistTracks);
+      json(playlistMembers.get(Number(url.searchParams.get('id'))) ?? []);
     } else if (pathname === "/music/individual" || pathname === "/music/update") {
       const input = req.method === 'PUT' ? JSON.parse(raw) : null;
       const id = input?.id ?? Number(url.searchParams.get("id"));
@@ -332,6 +374,11 @@ try {
   await send("Page.navigate", { url: origin + "/login/index.html" });
   await waitFor("Boolean(document.querySelector('#auth-form')) && document.body.dataset.screen === 'login'");
   await screenshot("login-desktop");
+  await waitFor("document.body.style.getPropertyValue('--section-background') !== ''");
+  const loginBackground = await evaluate("document.body.style.getPropertyValue('--section-background')");
+  const backgroundManifest = await (await fetch(origin+'/images/backgrounds.json')).json();
+  assert.ok(backgroundManifest.includes('/images/red%20circuit.jpg'));
+  assert.ok(backgroundManifest.includes('/images/chinese%20dragon.gif'));
   await evaluate("window.confirm = () => true");
   await evaluate(`document.querySelector('[name=username]').value='superadmin'; document.querySelector('[name=password]').value='wrong'; document.querySelector('#auth-form').requestSubmit()`);
   await waitFor("document.querySelector('#auth-status').textContent.includes('Password is not valid')");
@@ -341,6 +388,8 @@ try {
   await route("/music/index.html", ".music-card");
   await waitFor("document.querySelector('.music-card img')?.complete");
   await screenshot("music-desktop");
+  const musicBackground = await evaluate("document.body.style.getPropertyValue('--section-background')");
+  assert.notEqual(musicBackground,loginBackground);
   await evaluate("document.querySelector('#publish-music-toggle').click()");
   assert.equal(await evaluate("document.querySelector('#publish-music-panel').hidden"), false);
   await evaluate(String.raw`{
@@ -516,6 +565,33 @@ try {
   await waitFor("!document.querySelector('[data-delete-catkey=\"2\"]')");
   assert.equal(catkeys.length, 1);
   assert.ok(observed.some((item) => item.path === '/catkeys/' && item.method === 'DELETE' && item.token === 'Bearer role-1'));
+  await route('/playlists/index.html','.post-card');
+  const playlistBackground=await evaluate("document.body.style.getPropertyValue('--section-background')");
+  await route('/playlists/edit.html','#playlist-form');
+  await waitFor("!document.querySelector('#playlist-form').hidden");
+  assert.equal(await evaluate("document.body.style.getPropertyValue('--section-background')"),playlistBackground);
+  await evaluate(String.raw`{
+    const form=document.querySelector('#playlist-form');
+    form.querySelector('[name=name]').value='Night friends';
+    form.querySelector('[name=description]').value='Music for our friends';
+    form.querySelector('[name=categories]').value='Ambient';
+    form.querySelector('[name=keywords]').value='night, friends';
+    form.requestSubmit();
+  }`);
+  await waitFor("document.querySelector('#playlist-detail h1')?.textContent==='Night friends'");
+  const createdPlaylistID=Number(new URL(await evaluate('location.href')).searchParams.get('id'));
+  await route('/playlists/tracks.html?id='+createdPlaylistID,'[data-add-member]');
+  await evaluate("document.querySelector('[data-add-member=\"1\"]').click()");
+  await waitFor("document.querySelector('[data-add-member=\"1\"]').textContent==='Already added'");
+  await route('/playlists/individual.html?id='+createdPlaylistID,'[data-remove-member]');
+  assert.equal(await evaluate("document.body.style.getPropertyValue('--section-background')"),playlistBackground);
+  await evaluate("document.querySelector('[data-remove-member]').click()");
+  await waitFor("!document.querySelector('[data-remove-member]')");
+  assert.ok(tracks.some(item=>item.id===1));
+  await route('/playlists/edit.html?id='+createdPlaylistID,'#playlist-form');
+  await waitFor("!document.querySelector('#playlist-form').hidden");
+  await evaluate("document.querySelector('#playlist-form [name=name]').value='Updated playlist'; document.querySelector('#playlist-form').requestSubmit()");
+  await waitFor("document.querySelector('#playlist-detail h1')?.textContent==='Updated playlist'");
   // Check the enum's admin permissions separately from superadmin and normal.
   await evaluate("localStorage.setItem('kaiba.token','role-2')");
   await route("/users/index.html", ".user-card");
@@ -537,6 +613,12 @@ try {
   }
   await route('/catkeys/index.html', '#catkey-list .data-row');
   assert.equal(await evaluate("Boolean(document.querySelector('[data-delete-catkey]'))"), false);
+  await route('/playlists/individual.html?id=9','#playlist-detail h1');
+  assert.ok(await evaluate("Boolean(document.querySelector('a[href=\"/playlists/edit.html?id=9\"]'))"));
+  assert.equal(await evaluate("Boolean(document.querySelector('a[href=\"/playlists/tracks.html?id=9\"]'))"),false);
+  await route('/playlists/tracks.html?id=9','#search-form');
+  await waitFor("document.querySelector('#page-status').textContent.includes('Only the owner')");
+  assert.equal(await evaluate("document.querySelector('#search-form').hidden"),true);
   // Switch roles through the normal session refresh path.
   await evaluate("localStorage.setItem('kaiba.token','role-3')");
   await route("/users/index.html", ".user-card");
@@ -551,6 +633,9 @@ try {
       assert.equal(await evaluate('Boolean(document.querySelector("[data-edit-content=' + kind + ']"))'), allowed);
     }
   }
+  await route('/playlists/edit.html?id=7','#playlist-form');
+  await waitFor("document.querySelector('#page-status').textContent.includes('permission')");
+  assert.equal(await evaluate("document.querySelector('#playlist-form').hidden"),true);
   await route('/posts/edit.html?id=1', '#post-form');
   await waitFor("document.querySelector('#page-status').textContent.includes('permission')");
   assert.equal(await evaluate("document.querySelector('#post-form').hidden"), true);

@@ -85,6 +85,16 @@ func executeSQLStatements(content string) {
 	}
 }
 func createAdminUser() {
+	desirableRole := roles.RoleSuperAdmin
+	superadminUsers, err := uRepoDB.SearchUsers(&users.SearchUser{
+		Role: &desirableRole,
+	})
+	if err != nil {
+		panic(err)
+	}
+	if len(superadminUsers) > 0 {
+		return
+	}
 	// i should now create a user
 	id, err := uRepoDB.InsertUser(&users.NewUser{
 		RoleID:   roles.RoleSuperAdmin,

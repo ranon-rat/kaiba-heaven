@@ -3,15 +3,13 @@
 {{define "content"}}
 <div class="page-heading">
   <div>
-    <p class="eyebrow">THOUGHTS, FINDS &amp; EVERYTHING ELSE / 03</p>
-    <h1 tabindex="-1">The archive<span class="red">.</span>
+    <h1 tabindex="-1">Posts
     </h1>
-    <p class="muted">Something worth passing around.</p>
   </div>
   <a href="/posts/edit.html" class="button">📝 New post</a>
 </div>
-{{template "content-search" (dict "Placeholder" "Look through the archive…")}}
-{{template "results-header" "Latest transmissions"}}
+{{template "content-search" (dict "Placeholder" "Search posts…")}}
+{{template "results-header" "Posts"}}
 <div data-results class="post-grid" aria-live="polite">
 </div>{{template "pagination" .}}
 {{end}}

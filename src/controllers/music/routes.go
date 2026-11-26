@@ -68,6 +68,9 @@ func GetSearchMusic(c fiber.Ctx) error {
 	if err := c.Bind().Query(&search); err != nil {
 		return globalsH.ParsingError(c, err)
 	}
+	if err := validate.Struct(search); err != nil {
+		return globalsH.ParsingError(c, err)
+	}
 	results, err := mDB.SearchMusic(&search)
 	if err != nil {
 		return globalsH.ErrorDB(c, err)

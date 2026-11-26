@@ -24,6 +24,9 @@ func main() {
 	if err := generate(*source, *output); err != nil {
 		log.Fatal(err)
 	}
+	if err := generateBackgrounds(*output); err != nil {
+		log.Fatal(err)
+	}
 }
 
 func generate(source, output string) error {

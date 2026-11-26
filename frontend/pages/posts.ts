@@ -28,7 +28,7 @@ export async function mountPost(viewer: User): Promise<void> {
     return;
   }
   const heading = element("div", "post-heading");
-  heading.append(element("span", "eyebrow", "POSTS / ARCHIVE"), element("h1", "", post.title || "Untitled"));
+  heading.append(element("h1", "", post.title || "Untitled"));
   heading.append(author(post.created_by_username, post.created_by), tags(post.categories, post.keywords));
   const content = element("div", "markdown post-content");
   content.append(markdown(post.content));

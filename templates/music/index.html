@@ -3,19 +3,17 @@
 {{define "content"}}
 <div class="page-heading">
   <div>
-    <p class="eyebrow">SHARED FREQUENCIES / 02</p>
-    <h1 tabindex="-1">The rotation<span class="red">.</span>
+    <h1 tabindex="-1">Music
     </h1>
-    <p class="muted">Good finds deserve good company.</p>
   </div>
   <button id="publish-music-toggle" type="button" class="button" aria-expanded="false" aria-controls="publish-music-panel">🎵 New music</button>
 </div>
 {{template "music-publish" .}}
-{{template "content-search" (dict "Placeholder" "Find your next listen…" "Music" true)}}
+{{template "content-search" (dict "Placeholder" "Search music…" "Music" true)}}
 <p id="playlist-status" class="notice" role="status" hidden></p>
 <div id="keyword-suggestions" class="tags suggested-tags" aria-label="Suggested keywords">
 </div>
-{{template "results-header" "The collection"}}
+{{template "results-header" "Tracks"}}
 <div data-results class="music-grid" aria-live="polite">
 </div>
 {{template "pagination" .}}

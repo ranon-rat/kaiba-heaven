@@ -87,16 +87,6 @@ func (ckC *CatKeyCache) Set(v *catkey.NewCatKey) error {
 	return nil
 }
 
-func (ckC *CatKeyCache) setWithoutDB(v *catkey.CatKeys) {
-	ckC.mutex.Lock()
-	defer ckC.mutex.Unlock()
-	key := ckC.genKey(v.Content, v.IsKeyword)
-	toSave := new(catkey.CatKeys)
-	*toSave = *v
-	ckC.contentStore[key] = toSave
-	ckC.idStore[v.ID] = key
-}
-
 func (ckC *CatKeyCache) setUnlocked(v *catkey.CatKeys) {
 	key := ckC.genKey(v.Content, v.IsKeyword)
 	ckC.idStore[v.ID] = key

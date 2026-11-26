@@ -10,3 +10,4 @@ static/*/*.html
 static/examples/components.html
 *.map
 /static/vendor/marked
+*.mjs

@@ -1,3 +1,7 @@
+import { mountPlaylists, mountPlaylist } from "./pages/playlists.js";
+import { mountPlaylistEditor } from "./pages/playlist-editor.js";
+import { mountPlaylistTracks } from "./pages/playlist-tracks.js";
+import { applyBackground } from "./lib/backgrounds.js";
 import { clearToken, getToken, tokenKey } from "./lib/api/base.js";
 import { Role } from "./lib/api/roles.js";
 import { logout } from "./lib/api/session.js";
@@ -59,6 +63,7 @@ async function mountPage(): Promise<void> {
   const screen = page.dataset.page ?? "profile";
   const isPublic = screen === "login" || screen === "password-reset";
   document.body.dataset.screen = screen;
+  void applyBackground(screen);
   document.body.dataset.auth = isPublic ? "public" : "private";
   closeMenu();
   const status = find<HTMLElement>("#page-status");
@@ -131,6 +136,18 @@ async function mountPage(): Promise<void> {
         break;
       case "post-detail":
         await mountPost(viewer);
+        break;
+      case "playlists":
+        mountPlaylists();
+        break;
+      case "playlist-detail":
+        await mountPlaylist(viewer);
+        break;
+      case "playlist-edit":
+        await mountPlaylistEditor(viewer);
+        break;
+      case "playlist-tracks":
+        await mountPlaylistTracks(viewer);
         break;
       case "catkeys":
         if (viewer.role_id === Role.Normal) {

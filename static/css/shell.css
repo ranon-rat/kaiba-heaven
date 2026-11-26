@@ -48,6 +48,9 @@
   font: .57rem var(--font-body);
   letter-spacing: .14em;
 }
+.navigation {
+  margin-top: 32px;
+}
 .navigation a {
   position: relative;
   display: flex;
@@ -69,11 +72,6 @@
 }
 .navigation a[aria-current="page"] .icon {
   color: var(--red);
-}
-.nav-index {
-  margin-left: auto;
-  font: .56rem var(--font-body);
-  color: #77656f;
 }
 .admin-label {
   margin-top: 25px;

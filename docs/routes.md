@@ -94,11 +94,11 @@ Todas las rutas requieren sesión.
 
 | Método | Ruta | Entrada | Resultado o permiso |
 | --- | --- | --- | --- |
-| POST | `/playlist/new` | `name`, `description`; archivos `thumbnail` y `background` opcionales | Crea una playlist del usuario actual y devuelve `id`. |
+| POST | `/playlist/new` | `name`, `description`, `categories`, `keywords`; archivos `thumbnail` y `background` opcionales | Crea una playlist del usuario actual y devuelve `id`. |
 | GET | `/playlist/individual` | Query: `id` de playlist | Objeto de playlist. |
-| GET | `/playlist/search` | Query: `search`, `page`, `order-by`, `desc` | Busca por nombre. `order-by=0`: creación; `1`: actualización. Como en usuarios, `desc=true` activa orden ascendente. |
+| GET | `/playlist/search` | Query: `search`, `categories`, `keywords`, `page`, `order-by`, `desc` | Busca por nombre. `order-by=0`: creación; `1`: actualización. Como en usuarios, `desc=true` activa orden ascendente. |
 | GET | `/playlist/by-member` | Query: `id` de música | Playlists que contienen esa música. |
-| PUT | `/playlist/put` | `id`, `name`, `description`; archivos opcionales | Normal edita las propias; admin también las de normales o sin autor; superadmin cualquiera. Conserva imágenes omitidas. |
+| PUT | `/playlist/put` | `id`, `name`, `description`, `categories`, `keywords`; archivos opcionales | Normal edita las propias; admin también las de normales o sin autor; superadmin cualquiera. Conserva imágenes omitidas. |
 | POST | `/playlist/members/new` | JSON: `music_id`, `playlist_id` | Solo el propietario puede añadir una canción. |
 | DELETE | `/playlist/members/del` | JSON: `music_id`, `playlist_id` | Solo el propietario puede retirar una canción. |
 

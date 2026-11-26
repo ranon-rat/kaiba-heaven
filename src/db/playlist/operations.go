@@ -100,7 +100,7 @@ func (p *PlaylistDB) DeletePlaylist(id int) error {
 // UpdatePlaylist implements [playlist.RepoDB].
 func (p *PlaylistDB) UpdatePlaylist(update *playlist.UpdatePlaylist) error {
 	query := `
-	UPDATE playlist 
+	UPDATE playlist
 	SET
 		name=:name,
 		description=:description,
@@ -115,7 +115,25 @@ func (p *PlaylistDB) UpdatePlaylist(update *playlist.UpdatePlaylist) error {
 }
 
 const BasePlaylistSelector = `
-SELECT 
+WITH playlist_categories AS (
+    SELECT
+        pck.playlist_id,
+        GROUP_CONCAT(cat.content, ', ') AS categories
+    FROM playlist_categories_or_keywords pck
+    JOIN categories_or_keyword cat ON cat.id = pck.category_or_keyword_id
+    WHERE cat.is_keyword = FALSE
+    GROUP BY pck.playlist_id
+),
+playlist_keywords AS (
+    SELECT
+        pck.playlist_id,
+        GROUP_CONCAT(key.content, ', ') AS keywords
+    FROM playlist_categories_or_keywords pck
+    JOIN categories_or_keyword key ON key.id = pck.category_or_keyword_id
+    WHERE key.is_keyword = TRUE
+    GROUP BY pck.playlist_id
+)
+SELECT
 	pl.id AS id,
 	pl.name,
 	pl.description,
@@ -125,11 +143,15 @@ SELECT
 	pl.updated_by,
 	pl.created_at,
 	pl.updated_at,
-	cat.username as created_by_username, 
-	pat.username as updated_by_username
+	cat.username as created_by_username,
+	pat.username as updated_by_username,
+	pkey.keywords,
+	pcat.categories
 FROM playlist pl
 LEFT JOIN users cat ON cat.id=pl.created_by
 LEFT JOIN users pat ON pat.id=pl.updated_by
+LEFT JOIN playlist_categories pcat ON pcat.playlist_id=pl.id
+LEFT JOIN playlist_keywords pkey ON pkey.playlist_id=pl.id
 `
 
 // GetPlaylistByID implements [playlist.RepoDB].
@@ -169,6 +191,15 @@ func (p *PlaylistDB) Search(search *playlist.Search) ([]playlist.Playlist, error
 		args = append(args, "%"+search.Search+"%")
 		whereArgs = append(whereArgs, fmt.Sprintf("pl.name LIKE ?%d", len(args)))
 	}
+	for _, cat := range search.Categories {
+		args = append(args, "%"+cat+"%")
+		whereArgs = append(whereArgs, fmt.Sprintf("pcat.categories LIKE ?%d", len(args)))
+	}
+	for _, key := range search.Keywords {
+		args = append(args, "%"+key+"%")
+		whereArgs = append(whereArgs, fmt.Sprintf("pkey.keywords LIKE ?%d", len(args)))
+	}
+
 	queryParts = append(queryParts, strings.Join(whereArgs, " AND "))
 	queryParts = append(queryParts, "ORDER BY")
 	switch search.OrderBy {

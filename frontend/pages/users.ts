@@ -71,7 +71,6 @@ export async function mountProfile(viewer: User): Promise<void> {
   }
   info.append(identity, actions);
   root.replaceChildren(banner, info);
-  find<HTMLElement>("#profile-intro").textContent = viewer.id === user.id ? "Your corner of the network." : `Shared by @${user.username}.`;
   find<HTMLAnchorElement>("#profile-music-link").href = `/music/index.html?author=${encodeURIComponent(user.username)}`;
   find<HTMLAnchorElement>("#profile-posts-link").href = `/posts/index.html?author=${encodeURIComponent(user.username)}`;
   const musicRoot = find<HTMLElement>("#profile-music");

@@ -83,6 +83,19 @@ func PostPlaylist(c fiber.Ctx) error {
 		local.DeleteURLs(append(backgroundURLs, thumbnailURLs...))
 		return globalsH.ErrorDB(c, err)
 	}
+
+	categories, err := catkeyCache.SetKeys(false, newPlaylist.Categories)
+	if err != nil {
+		return globalsH.ErrorDB(c, err)
+	}
+	keywords, err := catkeyCache.SetKeys(true, newPlaylist.Keywords)
+	if err != nil {
+		return globalsH.ErrorDB(c, err)
+	}
+	if err := plDB.SaveCatKeys(id, append(categories, keywords...)); err != nil {
+		return globalsH.ErrorDB(c, err)
+	}
+
 	return c.JSON(fiber.Map{
 		"id": id,
 	})
@@ -163,6 +176,20 @@ func PutPlaylist(c fiber.Ctx) error {
 		if err := local.DeleteURLs(oldURLs); err != nil {
 			return globalsH.ManageErrors(c, fiber.StatusInternalServerError, "something weird occured", err)
 
+		}
+		if err := plDB.DeleteCatKeysByID(updatePlaylist.ID); err != nil {
+			return globalsH.ErrorDB(c, err)
+		}
+		categories, err := catkeyCache.SetKeys(false, updatePlaylist.Categories)
+		if err != nil {
+			return globalsH.ErrorDB(c, err)
+		}
+		keywords, err := catkeyCache.SetKeys(true, updatePlaylist.Keywords)
+		if err != nil {
+			return globalsH.ErrorDB(c, err)
+		}
+		if err := plDB.SaveCatKeys(updatePlaylist.ID, append(categories, keywords...)); err != nil {
+			return globalsH.ErrorDB(c, err)
 		}
 		return c.JSON(fiber.Map{
 			"message": "done",

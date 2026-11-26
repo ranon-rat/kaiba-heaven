@@ -1,28 +1,10 @@
 {{define "title"}}Password request · Kaiba Heaven{{end}}
 {{define "page"}}password-reset{{end}}
 {{define "content"}}
-<div class="auth-screen">
-  <section class="auth-visual" aria-label="Kaiba Heaven">
-    <a class="brand auth-brand" href="/login/index.html">{{template "logo" .}}<span>KAIBA<span class="brand-subtitle">HEAVEN / NETWORK</span>
-      </span>
-    </a>
-    <div class="auth-visual-copy">
-      <p class="eyebrow">A PRIVATE SPACE. A SHARED FREQUENCY.</p>
-      <h1 tabindex="-1">Your people.<br>Your <span>frequency.</span>
-      </h1>
-      <p>A little corner of the internet for the things<br>we listen to, the things we share, and us.</p>
-    </div>
-    <div class="auth-visual-footer">
-      <span>MEMBERS ONLY</span>
-      <span>KH — 01</span>
-    </div>
-  </section>
-  <section class="auth-form-panel">
-    <div class="auth-form-top">
-      <span class="eyebrow">MEMBER ACCESS</span>{{template "icon" "shield"}}</div>
-    <p class="eyebrow red">02 / RECOVERY</p>
-    <h2>Find your way back.</h2>
-    <p class="muted auth-intro">Request a new password. A superadmin will review it.</p>
+<div class="login-screen">
+  <section class="login-panel" aria-labelledby="recovery-title">
+    <h1 id="recovery-title" class="recovery-title" tabindex="-1">Password request</h1>
+    <p class="muted small recovery-description">A superadmin must approve your new password.</p>
     <form id="auth-form" class="stack-form">
       <label>
         <span class="field-label">Username</span>
@@ -41,9 +23,7 @@
       <button type="submit" class="button button-full">Send password request <span aria-hidden="true">↗</span>
       </button>
     </form>
-    <div class="auth-secondary">Remember your password? <a href="/login/index.html" class="text-link">Sign in</a>
-    </div>
-    <p class="auth-footnote">A private platform for friends.<br>No public sign-ups. Just our circle.</p>
+    <a class="text-link small" href="/login/index.html">Sign in</a>
   </section>
 </div>
 {{end}}

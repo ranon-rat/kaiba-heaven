@@ -182,9 +182,26 @@ func TestRoutesAndSQLite(t *testing.T) {
 	request("GET", "/posts/comments/by-post?id=1", "", token, 200)
 	request("DELETE", "/posts/comments/delete?id=999", "", token, 500)
 	request("DELETE", "/posts/comments/delete?id=1", "", token, 200)
-	request("POST", "/playlist/new", `{"name":"List","description":"Description"}`, token, 200)
+	request("POST", "/playlist/new", `{"name":"List","description":"Description","categories":["Ambient","Shared"],"keywords":["night"]}`, token, 200)
 	request("GET", "/playlist/individual?id=1", "", token, 200)
+	pl, err := r.PlaylistDB.GetPlaylistByID(1)
+	if err != nil || pl.Categories == nil || !strings.Contains(*pl.Categories, "Ambient") || pl.Keywords == nil || *pl.Keywords != "night" {
+		t.Fatalf("playlist tags missing: %+v %v", pl, err)
+	}
+	data = request("GET", "/playlist/search?categories=Ambient&keywords=night", "", token, 200)
+	var playlists []json.RawMessage
+	if err := json.Unmarshal(data, &playlists); err != nil || len(playlists) != 1 {
+		t.Fatalf("playlist tag filters: %s %v", data, err)
+	}
+	data = request("GET", "/playlist/search?keywords=missing", "", token, 200)
+	if err := json.Unmarshal(data, &playlists); err != nil || len(playlists) != 0 {
+		t.Fatalf("unexpected playlist results: %s %v", data, err)
+	}
 	request("PUT", "/playlist/put", `{"id":1,"name":"Changed List","description":"New"}`, token, 200)
+	pl, err = r.PlaylistDB.GetPlaylistByID(1)
+	if err != nil || pl.Categories != nil || pl.Keywords != nil {
+		t.Fatalf("playlist tags were not cleared: %+v %v", pl, err)
+	}
 	request("GET", "/playlist/search?search=Changed", "", token, 200)
 	mid, err := r.MusicDB.NewMusic(&music.NewMusic{NewMusicBasic: music.NewMusicBasic{Title: "Song", CreatedBy: &uid}, OriginalURL: "test", MusicURL: "/music/test.m4a", ThumbnailURL: "/music/test.jpg"})
 	if err != nil || mid != 1 {

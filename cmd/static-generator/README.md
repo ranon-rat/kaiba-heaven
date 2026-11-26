@@ -49,3 +49,5 @@ Ejecutar el generador Go directamente solo genera HTML; la extracción de vendor
 El generador valida y renderiza todas las plantillas antes de escribir. Sobrescribe los HTML generados, conserva los demás archivos de salida y no elimina páginas antiguas si borras su plantilla. Tampoco copia CSS, JavaScript u otros recursos; los estilos compartidos están en `static/css/`.
 
 El resultado es HTML estático. El servidor de la API no interpreta estas plantillas ni registra rutas a partir de ellas. Este cambio no configura cómo servir `static/`. Más adelante, el JavaScript de las páginas podrá consultar la API desde el navegador; se puede incluir desde el bloque `scripts`.
+
+El comando también descubre las imágenes de la carpeta de salida `images/` y genera `images/backgrounds.json`, que usa el frontend para elegir fondos por sección.

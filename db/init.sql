@@ -120,6 +120,18 @@ CREATE TABLE IF NOT EXISTS playlist (
     FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL
 
 );
+-- i believe that i could just define one table which would
+-- be having the id or anything which coul dbe called so it can be joined and managed in a
+-- simple way, will experiment with that later
+-- but for now i prefer to manage it in this way
+CREATE TABLE IF NOT EXISTS playlist_categories_or_keywords (
+    playlist_id INT NOT NULL,
+    category_or_keyword_id INT NOT NULL,
+    FOREIGN KEY (playlist_id) REFERENCES playlist(id) ON DELETE CASCADE,
+    FOREIGN KEY (category_or_keyword_id) REFERENCES categories_or_keyword(id) ON DELETE CASCADE,
+    UNIQUE(playlist_id, category_or_keyword_id)
+
+);
 -- making this now
 CREATE TABLE IF NOT EXISTS playlist_music (
     music_id INT NOT NULL,

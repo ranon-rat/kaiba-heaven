@@ -77,7 +77,6 @@ export async function mountMusicDetail(viewer: User): Promise<void> {
     return;
   }
   const info = element("div", "track-info");
-  info.append(element("span", "eyebrow", "MUSIC / DISCUSSION"));
   info.append(element("h1", "", track.title || "Untitled"));
   info.append(element("p", "muted", track.subtitle));
   info.append(author(track.created_by_username, track.created_by));

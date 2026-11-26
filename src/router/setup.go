@@ -10,6 +10,7 @@ import (
 	passwordResetsC "github.com/ranon-rat/kaiba-heaven/src/controllers/passwordResets"
 	playlistsC "github.com/ranon-rat/kaiba-heaven/src/controllers/playlists"
 	postsC "github.com/ranon-rat/kaiba-heaven/src/controllers/posts"
+	proofC "github.com/ranon-rat/kaiba-heaven/src/controllers/proof"
 	"github.com/ranon-rat/kaiba-heaven/src/controllers/public"
 	usersC "github.com/ranon-rat/kaiba-heaven/src/controllers/users"
 	"github.com/ranon-rat/kaiba-heaven/src/domain"
@@ -50,6 +51,7 @@ func newApp(repos *domain.Repositories) *fiber.App {
 	usersC.Setup(app, repos)
 	postsC.Setup(app, repos)
 	playlistsC.Setup(app, repos)
+	proofC.Setup(app, repos)
 
 	return app
 }

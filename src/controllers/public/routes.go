@@ -1,6 +1,7 @@
 package public
 
 import (
+	"context"
 	"time"
 	"uuid"
 
@@ -11,10 +12,19 @@ import (
 	"github.com/ranon-rat/kaiba-heaven/src/domain/users"
 	globalsH "github.com/ranon-rat/kaiba-heaven/src/helpers/globals"
 	"golang.org/x/crypto/bcrypt"
+	"golang.org/x/sync/semaphore"
 )
 
+var semLogin = semaphore.NewWeighted(4)
+
 func PostLogin(c fiber.Ctx) error {
+
+	if err := semLogin.Acquire(context.TODO(), 1); err != nil {
+		return globalsH.ManageErrors(c, fiber.StatusInternalServerError, "failed aquiring semaphore", err)
+	}
+	defer semLogin.Release(1)
 	var login users.Login
+
 	if err := c.Bind().Body(&login); err != nil {
 		return globalsH.ParsingError(c, err)
 	}
@@ -32,10 +42,8 @@ func PostLogin(c fiber.Ctx) error {
 			fiber.StatusBadRequest, "password is not valid", nil)
 	}
 	tokenstr, err := jwt.NewWithClaims(jwt.SigningMethodHS256, users.AccountJWT{
-		RegisteredClaims: jwt.RegisteredClaims{
-			ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour * 24 * 30)),
-			IssuedAt:  jwt.NewNumericDate(time.Now()),
-		},
+		ExpiresAt:     jwt.NewNumericDate(time.Now().Add(time.Hour * 24 * 30)),
+		IssuedAt:      jwt.NewNumericDate(time.Now()),
 		SessionID:     uuid.NewV7(),
 		BasicUserInfo: h.BasicUserInfo,
 	}).SignedString([]byte(consts.Signature))

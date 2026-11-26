@@ -2,24 +2,31 @@ package consts
 
 import (
 	"os"
+	"strconv"
 	"time"
 
 	"github.com/joho/godotenv"
 )
 
 const (
+	Charset   = "qwertyuiopasdfghjklzxcvbnm1234567890!@#$%^&*()_+{}|:\"<>?,./;'[]\\-=~`'"
+	HeaderPoW = "X-Proof-Of-Work"
+
 	LimitElements  = 18
 	LastingSession = time.Hour * 24 * 30
 )
 
 var (
-	DirDB           = "./db/"
-	DirRoot         = "./files"
-	DirStatic       = "./static"
-	Port            = "8080"
-	DefaultPassword = "1234"
-	Signature       = "1234"
-	JsRuntime       = ""
+	DirDB               = "./db/"
+	DirRoot             = "./files"
+	DirStatic           = "./static"
+	Port                = "8080"
+	DefaultPassword     = "1234"
+	Signature           = "1234"
+	JsRuntime           = ""
+	ZerosLogin          = 6
+	ZerosPasswordChange = 6
+	ZerosForgotPassword = 7
 )
 
 func init() {
@@ -52,5 +59,17 @@ func init() {
 	dirStatic := os.Getenv("DIR_STATIC")
 	if dirStatic != "" {
 		DirStatic = dirStatic
+	}
+	zerosLogin, err := strconv.Atoi(os.Getenv("ZEROS_LOGIN"))
+	if err == nil {
+		ZerosLogin = zerosLogin
+	}
+	zerosPasswordChange, err := strconv.Atoi(os.Getenv("ZEROS_PASSWORD_CHANGE"))
+	if err == nil {
+		ZerosPasswordChange = zerosPasswordChange
+	}
+	zerosForgotPassword, err := strconv.Atoi(os.Getenv("ZEROS_FORGOT_PASSWORD"))
+	if err == nil {
+		ZerosForgotPassword = zerosForgotPassword
 	}
 }

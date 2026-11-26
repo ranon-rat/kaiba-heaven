@@ -4,6 +4,7 @@ import (
 	"github.com/go-playground/validator/v10"
 	"github.com/gofiber/fiber/v3"
 	"github.com/ranon-rat/kaiba-heaven/src/domain"
+	"github.com/ranon-rat/kaiba-heaven/src/domain/proof"
 	"github.com/ranon-rat/kaiba-heaven/src/domain/roles"
 	"github.com/ranon-rat/kaiba-heaven/src/domain/users"
 	"github.com/ranon-rat/kaiba-heaven/src/middlewares"
@@ -29,7 +30,7 @@ func Setup(app *fiber.App, repos *domain.Repositories) {
 	// superadmin cannot change self role(it can do everything), admin cannot change role, normal can only self
 	g.Put("/individual", PutUpdateUser)
 	// superadmin to everyone, admin to normal, normal to himself
-	g.Put("/password-change", PostPasswordChange)
+	g.Put("/password-change", middlewares.ProofOfWork(proof.ChangePassword), PostPasswordChange)
 	// basic searching functions
 	g.Get("/search", GetSearchUsers)
 	g.Get("/individual", GetUser)

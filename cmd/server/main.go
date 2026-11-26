@@ -27,11 +27,14 @@ func main() {
 	repos.BannedSessions = cache.NewBannedSession(&repos)
 	repos.CatKeyDB = catkeyDB.NewCatKeyDB(db.DB)
 	repos.CatKeyCache, err = cache.NewCatKeyCache(&repos)
-	repos.MusicDB = musicDB.NewMusicDB(db.DB)
-	repos.PlaylistDB = playlistDB.NewPlaylistDB(db.DB)
-	repos.PostsDB = postsDB.NewPostDB(db.DB)
 	if err != nil {
 		log.Panic(err)
 	}
+	repos.SolvedChallenges = cache.NewSolvedChallengeCache()
+	repos.UsedProofOfWork = cache.NewUsedProofOfWork()
+	repos.MusicDB = musicDB.NewMusicDB(db.DB)
+	repos.PlaylistDB = playlistDB.NewPlaylistDB(db.DB)
+	repos.PostsDB = postsDB.NewPostDB(db.DB)
+
 	log.Println(router.Setup(&repos))
 }

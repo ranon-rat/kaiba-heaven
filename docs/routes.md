@@ -1,186 +1,201 @@
-# Rutas de la API
+# API routes
 
-Referencia del código en `src/router` y `src/controllers`. El servidor escucha en `http://localhost:8080` salvo que se configure `PORT`.
+Reference for the code in `src/router` and `src/controllers`. The server listens at `http://localhost:8080` unless `PORT` is set.
 
-## Autenticación y formatos
+## Authentication and formats
 
-Envía `Authorization: Bearer <token>` en las rutas con sesión. También se admite el token sin el prefijo `Bearer`. El login emite un JWT que vence a los 30 días. Una cuenta desactivada, una sesión cerrada o un token anterior al cambio de contraseña no permiten acceder.
+Send `Authorization: Bearer <token>` to routes that require a session. The token is also accepted without the `Bearer` prefix. Sign-in issues a JWT that expires after 30 days. Disabled accounts, revoked sessions, and tokens issued before a password change cannot access protected routes.
 
-Roles: `1` = superadmin, `2` = admin, `3` = normal. El superadmin supera las comprobaciones del middleware de roles, pero sigue sujeto a restricciones explícitas, como no aprobar su propia solicitud de contraseña.
+Roles: `1` = superadmin, `2` = admin, `3` = normal. The superadmin passes the role middleware checks but must still follow explicit restrictions, such as not approving their own password request.
 
-Los cuerpos usan JSON con `Content-Type: application/json`. Las rutas con imágenes también admiten `multipart/form-data`. Los parámetros de búsqueda y los identificadores indicados como `?id` se envían en la URL. Las búsquedas devuelven hasta 18 elementos por página; `page=1` es la primera página. El orden predeterminado es descendente.
+Request bodies use JSON with `Content-Type: application/json`. Routes that accept images also support `multipart/form-data`. Send search parameters and identifiers shown as `?id` in the URL. Searches return up to 18 items per page; `page=1` is the first page. The default sort order is descending.
 
-Las operaciones correctas responden con `200`. Las altas devuelven `{"id":123}`; las demás escrituras suelen devolver `{"message":"done"}`. Las lecturas devuelven un objeto o una lista, salvo las excepciones indicadas abajo. Los errores de los controladores usan `{"message":"...","details":"..."}`. Los errores de autenticación pueden incluir solo `message`.
+Successful operations return `200`. Creation routes return `{"id":123}`; other writes usually return `{"message":"done"}`. Reads return an object or a list, except where noted below. Controller errors use `{"message":"...","details":"..."}`. Authentication errors may include only `message`.
 
-El código actual devuelve `400` ante errores de lectura o validación, `401` ante fallos de sesión y algunas denegaciones, `403` ante otras denegaciones y `500` ante errores de base de datos. Un registro inexistente también puede producir `500`; no existe una conversión general a `404`.
+The current code returns `400` for parsing or validation errors, `401` for session failures and some permission denials, `403` for other permission denials, and `500` for database errors. A missing record can also produce `500`; there is no general mapping to `404`.
 
-## Sesión y recuperación
+## Sessions and recovery
 
-| Método | Ruta | Acceso | Entrada | Resultado |
+| Method | Route | Access | Input | Result |
 | --- | --- | --- | --- | --- |
-| POST | `/public/login` | Sin sesión válida; PoW `0` | JSON: `username`, `password`; cabecera `X-Proof-Of-Work` | `{"token":"..."}`. Rechaza cuentas desactivadas. |
-| POST | `/public/password-reset` | Sin sesión válida; PoW `2` | JSON: `username`, `new_password`; cabecera `X-Proof-Of-Work` | Crea o reemplaza una solicitud que vence en una hora. No cambia aún la contraseña. |
-| DELETE | `/public/unlog` | Con sesión | Sin cuerpo | Revoca la sesión actual y la guarda en SQLite. |
-| GET | `/public/me` | Con sesión | Sin parámetros | Datos básicos del usuario autenticado. |
-| GET | `/password-resets/` | Superadmin | Query opcional: `search` | Lista solicitudes vigentes por nombre de usuario. |
-| GET | `/password-resets/validate` | Superadmin | Query: `id` de solicitud | Aplica la contraseña y elimina la solicitud. No permite aprobar la propia. **Modifica datos aunque use GET.** |
-| DELETE | `/password-resets/delete` | Superadmin | Query: `id` de solicitud | Elimina la solicitud. |
+| POST | `/public/login` | No valid session; PoW `0` | JSON: `username`, `password`; `X-Proof-Of-Work` header | `{"token":"..."}`. Rejects disabled accounts. |
+| POST | `/public/password-reset` | No valid session; PoW `2` | JSON: `username`, `new_password`; `X-Proof-Of-Work` header | Creates or replaces a request that expires after one hour. Does not change the password yet. |
+| DELETE | `/public/unlog` | Session required | No body | Revokes the current session and records the revocation in SQLite. |
+| GET | `/public/me` | Session required | No parameters | Basic information about the authenticated user. |
+| GET | `/password-resets/` | Superadmin | Optional query: `search` | Lists active requests by username. |
+| GET | `/password-resets/validate` | Superadmin | Query: request `id` | Applies the password and deletes the request. Users cannot approve their own request. **Changes data despite using GET.** |
+| DELETE | `/password-resets/delete` | Superadmin | Query: request `id` | Deletes the request. |
 
 ## Proof of work
 
-Antes de iniciar sesión, solicitar una contraseña o cambiarla, resuelve un desafío para esa operación. El token de PoW es distinto del token de sesión y se envía en `X-Proof-Of-Work: Bearer <token>`. La cabecera también admite el token sin `Bearer`.
+Before signing in, requesting a password, or changing one, solve a challenge for that operation. The PoW token is separate from the session token. Send it in `X-Proof-Of-Work: Bearer <token>`. The header also accepts the token without `Bearer`.
 
-| Método | Ruta | Acceso | Entrada | Resultado |
+| Method | Route | Access | Input | Result |
 | --- | --- | --- | --- | --- |
-| GET | `/proof-of-work/` | Público | Query obligatoria: `intention` (`0`, `1` o `2`) | JSON: `jwt_challenge`, `challenge_string`, `min_zeros`. |
-| POST | `/proof-of-work/` | Público | JSON: `jwt_challenge`, `Nonce` como texto | JWT de PoW como **texto plano**, sin objeto JSON ni comillas. |
+| GET | `/proof-of-work/` | Public | Required query: `intention` (`0`, `1`, or `2`) | JSON: `jwt_challenge`, `challenge_string`, `min_zeros`. |
+| POST | `/proof-of-work/` | Public | JSON: `jwt_challenge`, `Nonce` as a string | PoW JWT as **plain text**, without a JSON object or quotation marks. |
 
-| `intention` | Operación | Configuración del servidor | Valor predeterminado |
+| `intention` | Operation | Server setting | Default value |
 | --- | --- | --- | --- |
 | `0` | `POST /public/login` | `ZEROS_LOGIN` | `6` |
 | `1` | `PUT /users/password-change` | `ZEROS_PASSWORD_CHANGE` | `6` |
 | `2` | `POST /public/password-reset` | `ZEROS_FORGOT_PASSWORD` | `7` |
 
-1. Pide un desafío con la intención de la operación.
-2. Busca un nonce cuyo hash `SHA-256(challenge_string + nonce)` empiece con al menos `min_zeros` ceros **hexadecimales**. Concatena ambos textos sin separador y codifica el resultado como UTF-8. El frontend prueba enteros decimales desde `"0"`.
-3. Envía `{"jwt_challenge":"...","Nonce":"..."}` a `POST /proof-of-work/`. Conserva el nonce como texto y usa la clave `Nonce` con mayúscula inicial.
-4. Lee la respuesta con `response.text()` y envía ese token en la cabecera `X-Proof-Of-Work` de la operación. Para cambiar una contraseña, incluye también `Authorization: Bearer <token de sesión>`.
+1. Request a challenge with the intention for the operation.
+2. Find a nonce whose `SHA-256(challenge_string + nonce)` hash starts with at least `min_zeros` **hexadecimal** zeros. Join both strings without a separator and encode the result as UTF-8. The frontend tries decimal integers starting at `"0"`.
+3. Send `{"jwt_challenge":"...","Nonce":"..."}` to `POST /proof-of-work/`. Keep the nonce as a string and use the key `Nonce` with an uppercase first letter.
+4. Read the response with `response.text()` and send that token in the operation's `X-Proof-Of-Work` header. For a password change, also include `Authorization: Bearer <session token>`.
 
-El desafío vence a los cinco minutos. El JWT resuelto vence a los dos minutos y solo sirve para su intención. Cada token admite un uso. El middleware lo consume antes de ejecutar la operación, aunque después falle el login o la escritura. Obtén un desafío nuevo para cada intento.
+The challenge expires after five minutes. The solved JWT expires after two minutes and only works for its intention. Each token allows one use. The middleware consumes it before executing the operation, even if sign-in or the write later fails. Obtain a new challenge for each attempt.
 
-Después de validar el JWT del desafío, el servidor lo marca como usado aunque el nonce sea incorrecto. Un desafío inválido, vencido o repetido, o un nonce incorrecto, produce `400`. Un token de PoW ausente, inválido, vencido, repetido o de otra intención produce `401` en la operación protegida.
+After validating the challenge JWT, the server marks it as used even if the nonce is incorrect. An invalid, expired, or reused challenge, or an incorrect nonce, produces `400`. A missing, invalid, expired, reused, or incorrectly scoped PoW token produces `401` on the protected operation.
 
 ### Frontend
 
-`frontend/lib/api/proof.ts` obtiene y envía los desafíos. `frontend/lib/proof/worker.ts` busca el nonce con `crypto.subtle.digest("SHA-256", ...)`, sin bloquear la interfaz. Web Crypto requiere HTTPS o localhost.
+`frontend/lib/api/proof.ts` requests challenges and submits solutions. `frontend/lib/proof/worker.ts` searches for the nonce with `crypto.subtle.digest("SHA-256", ...)` without blocking the interface. Web Crypto requires HTTPS or localhost.
 
-Las funciones `login`, `requestPassword` y `changePassword` resuelven el PoW antes de enviar sus solicitudes. El formulario muestra `Verifying…` y desactiva el botón durante el proceso. Al cambiar de página, cancela el cálculo y las solicitudes pendientes. El frontend limita cada cálculo a cuatro minutos y permite volver a intentarlo si falla. Una dificultad mayor requiere más tiempo; el cliente usa el `min_zeros` que devuelve el servidor.
+The `login`, `requestPassword`, and `changePassword` functions solve the PoW before sending their requests. The form displays `Verifying…` and disables the button during the process. Leaving the page cancels the calculation and pending requests. The frontend limits each calculation to four minutes and allows another attempt after a failure. Higher difficulty requires more time; the client uses the `min_zeros` value returned by the server.
 
-El token de PoW se mantiene en memoria hasta enviar la operación. No se guarda en `localStorage` ni se reutiliza. El token de sesión conserva su almacenamiento habitual.
+The PoW token stays in memory until the operation is sent. It is not stored in `localStorage` or reused. The session token keeps its usual storage behavior.
 
-## Usuarios
+## Users
 
-Todas las rutas de este grupo requieren sesión.
+All routes in this group require a session.
 
-| Método | Ruta | Entrada | Resultado o permiso |
+| Method | Route | Input | Result or permission |
 | --- | --- | --- | --- |
-| GET | `/users/me` | Sin parámetros | Información completa del usuario actual, sin hash de contraseña. |
-| GET | `/users/individual` | Query: `id` | Información de un usuario. |
-| GET | `/users/search` | Query: ver filtros abajo | `{"hasMore":true,"users":[...]}`. `hasMore` indica que se recibieron 18 filas; no garantiza otra página. |
-| POST | `/users/new-user` | `username`, `name`, `role_id`, `password`; imágenes opcionales | Superadmin crea cualquier rol. Admin crea usuarios normales. Devuelve `id`. |
-| PUT | `/users/individual` | `id`, `username`, `name`, `role_id`; imágenes opcionales | Normal edita su cuenta; admin edita cuentas normales; superadmin edita cualquier cuenta. No se permite cambiar el propio rol. Un admin no puede cambiar roles. |
-| PUT | `/users/password-change` | JSON: `user_id`, `new_password`; cabecera `X-Proof-Of-Work` con intención `1` | Normal y admin cambian su propia contraseña. Superadmin puede cambiar cualquiera. Invalida los tokens anteriores del usuario afectado. |
-| POST | `/users/disable` | JSON: `id`, `disable`, `disabled_description` opcional | Admin desactiva o reactiva normales; superadmin puede hacerlo con otros usuarios. No se permite desactivar la propia cuenta. |
+| GET | `/users/me` | No parameters | Full information about the current user, without the password hash. |
+| GET | `/users/individual` | Query: `id` | Information about a user. |
+| GET | `/users/search` | Query: see filters below | `{"hasMore":true,"users":[...]}`. `hasMore` means that 18 rows were returned; it does not guarantee another page. |
+| POST | `/users/new-user` | `username`, `name`, `role_id`, `password`; optional images | Superadmins can create any role. Admins can create normal users. Returns `id`. |
+| PUT | `/users/individual` | `id`, `username`, `name`, `role_id`; optional images | Normal users can edit their own account; admins can edit normal accounts; superadmins can edit any account. Users cannot change their own role. Admins cannot change roles. |
+| PUT | `/users/password-change` | JSON: `user_id`, `new_password`; `X-Proof-Of-Work` header with intention `1` | Normal users and admins can change their own password. Superadmins can change any password. Invalidates earlier tokens for the affected user. |
+| POST | `/users/disable` | JSON: `id`, `disable`, optional `disabled_description` | Admins can disable or reactivate normal users; superadmins can do so for other users. Users cannot disable their own account. |
 
-`username` y `name` requieren entre 8 y 255 caracteres en altas y actualizaciones. La contraseña de alta es obligatoria. Los archivos multipart se llaman `profile_picture` y `banner_picture`, con un máximo de uno por campo. Omitir archivos al actualizar conserva las imágenes actuales.
+`username` and `name` require between 8 and 255 characters for creation and updates. A password is required when creating an account. Multipart file fields are named `profile_picture` and `banner_picture`, with at most one file per field. Omitting files during an update keeps the current images.
 
-Filtros de `/users/search`: `search`, `role`, `disable`, `page`, `order-by` (`0`: creación, `1`: actualización, `2`: username). El parámetro existente `desc=true` activa orden **ascendente**, según el campo `Asc` del código; se conserva este nombre por compatibilidad.
+Filters for `/users/search`: `search`, `role`, `disable`, `page`, `order-by` (`0`: creation, `1`: update, `2`: username). The existing `desc=true` parameter enables **ascending** order, according to the code's `Asc` field; the name is kept for compatibility.
 
-## Música
+## Music
 
-Todas las rutas requieren sesión. Para editar música, un normal debe ser su autor. Un admin puede editar la propia y la de usuarios normales; también registros sin autor. El superadmin puede editar cualquiera.
+All routes require a session. Normal users can edit music they created. Admins can edit their own music, music by normal users, and records without an author. Superadmins can edit any music.
 
-| Método | Ruta | Entrada | Resultado |
+| Method | Route | Input | Result |
 | --- | --- | --- | --- |
-| POST | `/music/new` | JSON: `original_url` obligatorio; `title`, `subtitle`, `description`, `categories`, `keywords` | Descarga audio y miniatura con yt-dlp; devuelve `id`. Si falta el título usa el del origen. |
-| PUT | `/music/update` | JSON: `id`, `title`, `subtitle`, `description`, `categories`, `keywords` | Actualiza los metadatos y reemplaza las categorías y palabras clave. |
-| GET | `/music/individual` | Query: `id` de música | Objeto de música con metadatos, autoría y etiquetas. |
-| DELETE | `/music/individual` | Query: `id` de música | Elimina la canción y sus archivos locales de audio y miniatura. Aplica los mismos permisos que la edición. |
-| GET | `/music/search` | Query: filtros de contenido descritos abajo | Lista de música. |
-| GET | `/music/playlist` | Query: `id` de playlist | Lista de música que pertenece a esa playlist. |
-| POST | `/music/comments/new` | JSON: `music_id`, `content` | Crea un comentario a nombre del usuario autenticado. |
-| GET | `/music/comments/get` | Query: `id` de música | Lista de comentarios. |
-| DELETE | `/music/comments/delete` | Query: `id` de comentario | Elimina el comentario según los permisos descritos abajo. |
+| POST | `/music/new` | JSON: required `original_url`; `title`, `subtitle`, `description`, `categories`, `keywords` | Downloads audio and a thumbnail with yt-dlp; returns `id`. Uses the source title if no title is supplied. |
+| PUT | `/music/update` | JSON: `id`, `title`, `subtitle`, `description`, `categories`, `keywords` | Updates metadata and replaces categories and keywords. |
+| GET | `/music/individual` | Query: music `id` | Music object with metadata, author information, and labels. |
+| DELETE | `/music/individual` | Query: music `id` | Deletes the track and its local audio and thumbnail files. Uses the same permissions as editing. |
+| GET | `/music/search` | Query: content filters described below | List of music. |
+| GET | `/music/playlist` | Query: playlist `id` | List of music in that playlist. |
+| POST | `/music/comments/new` | JSON: `music_id`, `content` | Creates a comment as the authenticated user. |
+| GET | `/music/comments/get` | Query: music `id` | List of comments. |
+| DELETE | `/music/comments/delete` | Query: comment `id` | Deletes the comment according to the permissions below. |
 
-`title` y `subtitle` admiten hasta 510 caracteres, `description` hasta 86016, `categories` hasta 10 elementos y `keywords` hasta 20. Los comentarios admiten hasta 10752 caracteres. La eliminación también borra comentarios, etiquetas asociadas y relaciones con playlists mediante las claves foráneas.
+`title` and `subtitle` allow up to 510 characters, `description` up to 86016, `categories` up to 10 items, and `keywords` up to 20. Comments allow up to 10752 characters. Deleting music also removes comments, associated labels, and playlist memberships through foreign keys.
 
-## Publicaciones
+## Posts
 
-Todas las rutas requieren sesión. Para editar o borrar una publicación, un normal debe ser su autor. Un admin puede gestionar las propias, las de usuarios normales y las que ya no tienen autor. El superadmin puede gestionar cualquiera.
+All routes require a session. Normal users can edit or delete their own posts. Admins can manage their own posts, posts by normal users, and posts without an author. Superadmins can manage any post.
 
-| Método | Ruta | Entrada | Resultado |
+| Method | Route | Input | Result |
 | --- | --- | --- | --- |
-| POST | `/posts/new` | `title`, `content`, `categories`, `keywords`; archivo `thumbnail` opcional | Crea una publicación; devuelve `id`. |
-| PUT | `/posts/update` | Los mismos campos más `id` | Actualiza y reemplaza las etiquetas. Si no se envía archivo conserva la miniatura. |
-| DELETE | `/posts/individual` | Query: `id` de publicación | Elimina la publicación y su miniatura local. |
-| GET | `/posts/individual` | Query: `id` de publicación | Objeto de publicación. |
-| GET | `/posts/by-user` | Query: `id` de usuario | Lista de publicaciones del usuario. |
-| GET | `/posts/search` | Query: filtros de contenido descritos abajo | Lista de publicaciones. |
-| POST | `/posts/comments/new` | JSON: `post_id`, `content` | Crea un comentario a nombre del usuario autenticado. |
-| GET | `/posts/comments/by-post` | Query: `id` de publicación | Lista de comentarios. |
-| DELETE | `/posts/comments/delete` | Query: `id` de comentario | Elimina el comentario según los permisos descritos abajo. |
+| POST | `/posts/new` | `title`, `content`, `categories`, `keywords`; optional `thumbnail` file | Creates a post; returns `id`. |
+| PUT | `/posts/update` | The same fields plus `id` | Updates the post and replaces its labels. Keeps the thumbnail if no file is sent. |
+| DELETE | `/posts/individual` | Query: post `id` | Deletes the post and its local thumbnail. |
+| GET | `/posts/individual` | Query: post `id` | Post object. |
+| GET | `/posts/by-user` | Query: user `id` | List of posts by the user. |
+| GET | `/posts/search` | Query: content filters described below | List of posts. |
+| POST | `/posts/comments/new` | JSON: `post_id`, `content` | Creates a comment as the authenticated user. |
+| GET | `/posts/comments/by-post` | Query: post `id` | List of comments. |
+| DELETE | `/posts/comments/delete` | Query: comment `id` | Deletes the comment according to the permissions below. |
 
-`title` admite hasta 510 caracteres, `content` hasta 86016, `categories` hasta 10 elementos y `keywords` hasta 20. Se admite una miniatura por solicitud. La respuesta mantiene el nombre existente `updated` para la fecha de actualización.
+`title` allows up to 510 characters, `content` up to 86016, `categories` up to 10 items, and `keywords` up to 20. One thumbnail is allowed per request. The response keeps the existing field name `updated` for the update timestamp.
 
-En comentarios de música y publicaciones, un normal puede borrar los propios. Un admin puede borrar los propios, los de usuarios normales y los que ya no tienen autor. El superadmin puede borrar cualquiera.
+For music and post comments, normal users can delete their own comments. Admins can delete their own comments, comments by normal users, and comments without an author. Superadmins can delete any comment.
 
-### Filtros de contenido
+### Content filters
 
-`/music/search` y `/posts/search` aceptan `search_title`, `author` (username), `categories`, `keywords`, `page`, `asc` y `order_by`. Los filtros se combinan con AND y buscan coincidencias mediante LIKE de SQLite. Para varios valores de un filtro usa parámetros repetidos, por ejemplo `categories=rock&categories=live`.
+`/music/search` and `/posts/search` accept `search_title`, `author` (username), `categories`, `keywords`, `page`, `asc`, and `order_by`. Filters use AND and match values with SQLite LIKE. For multiple values in a filter, repeat the parameter, for example `categories=rock&categories=live`.
 
-`order_by`: `0` = creación, `1` = actualización, `2` = username del autor, `3` = título. `asc=true` activa orden ascendente. El campo declarado `searched_by` no se aplica como filtro.
+`order_by`: `0` = creation, `1` = update, `2` = author's username, `3` = title. `asc=true` enables ascending order. The declared `searched_by` field is not applied as a filter.
 
 ## Playlists
 
-Todas las rutas requieren sesión.
+All routes require a session.
 
-| Método | Ruta | Entrada | Resultado o permiso |
+| Method | Route | Input | Result or permission |
 | --- | --- | --- | --- |
-| POST | `/playlist/new` | `name`, `description`, `categories`, `keywords`; archivos `thumbnail` y `background` opcionales | Crea una playlist del usuario actual y devuelve `id`. |
-| GET | `/playlist/individual` | Query: `id` de playlist | Objeto de playlist. |
-| GET | `/playlist/search` | Query: `search`, `categories`, `keywords`, `page`, `order-by`, `desc` | Busca por nombre. `order-by=0`: creación; `1`: actualización. Como en usuarios, `desc=true` activa orden ascendente. |
-| GET | `/playlist/by-member` | Query: `id` de música | Playlists que contienen esa música. |
-| PUT | `/playlist/put` | `id`, `name`, `description`, `categories`, `keywords`; archivos opcionales | Normal edita las propias; admin también las de normales o sin autor; superadmin cualquiera. Conserva imágenes omitidas. |
-| POST | `/playlist/members/new` | JSON: `music_id`, `playlist_id` | Solo el propietario puede añadir una canción. |
-| DELETE | `/playlist/members/del` | JSON: `music_id`, `playlist_id` | Solo el propietario puede retirar una canción. |
+| POST | `/playlist/new` | `name`, `description`, `categories`, `keywords`; optional `thumbnail` and `background` files | Creates a playlist owned by the current user and returns `id`. |
+| GET | `/playlist/individual` | Query: playlist `id` | Playlist object. |
+| GET | `/playlist/search` | Query: `search`, `categories`, `keywords`, `page`, `order-by`, `desc` | Searches by name. `order-by=0`: creation; `1`: update. As with users, `desc=true` enables ascending order. |
+| GET | `/playlist/by-member` | Query: music `id` | Playlists that contain that music. |
+| PUT | `/playlist/put` | `id`, `name`, `description`, `categories`, `keywords`; optional files | Normal users can edit their own playlists; admins can also edit those owned by normal users or without an author; superadmins can edit any playlist. Keeps omitted images. |
+| POST | `/playlist/members/new` | JSON: `music_id`, `playlist_id` | Only the owner can add a track. |
+| DELETE | `/playlist/members/del` | JSON: `music_id`, `playlist_id` | Only the owner can remove a track. |
 
-Cada campo de archivo admite un máximo de uno. No existe ruta HTTP para eliminar una playlist.
+Each file field allows at most one file. There is no HTTP route for deleting a playlist.
 
-## Categorías y palabras clave
+## Notifications
 
-| Método | Ruta | Acceso | Entrada y resultado |
+All notification routes require a session and only affect the authenticated user's notifications.
+
+| Method | Route | Input | Result |
 | --- | --- | --- | --- |
-| GET | `/catkeys/` | Con sesión | Lista de `{id,is_keyword,content}`. |
-| DELETE | `/catkeys/` | Superadmin | Query: `id`. Elimina la etiqueta y sus asociaciones mediante las claves foráneas. |
+| GET | `/notifications/search` | Optional query: `search`, `seen`, `page` (starting at `1`) | Up to 18 notifications. Each includes `id`, `user_id`, `content` (text), `redirect_to`, `created_at`, and `seen`. |
+| GET | `/notifications/not-seen` | No parameters | `{"count":123}` with the number of unread notifications. |
+| PUT | `/notifications/make-seen` | No body | Marks all of the current user's notifications as seen. Returns `{"message":"done"}`. |
+| DELETE | `/notifications/delete-all` | No body | Deletes all of the current user's notifications. Returns `{"message":"done"}`. |
 
-Las etiquetas se crean o reutilizan al guardar música y publicaciones; no hay una ruta independiente de creación.
+After saving a post or music comment, its controller calls the notification repository to notify the content's author. The message includes the commenter's username and the post or track title. `redirect_to` links to `/posts/individual.html?id=...#discussion` or `/music/comments.html?id=...#discussion`.
 
-## Archivos
+Comments on the author's own content and content without an author do not generate notifications. Notifications start with `seen=false`. A notification error is logged; the saved comment still succeeds.
 
-`GET /uploads/<archivo>` sirve imágenes y archivos subidos. `GET /music/<archivo>` sirve audio y miniaturas descargados. Ambos requieren sesión, desactivan el listado de directorios y usan caché de 3600 segundos.
+## Categories and keywords
 
-Los archivos subidos admitidos son JPEG, PNG, GIF, WebP y WebM, con un máximo de 20 MiB por archivo en el servicio de almacenamiento. El límite global del cuerpo HTTP de Fiber puede rechazar antes una solicitud grande. Las rutas de metadatos bajo `/music` comparten prefijo con los archivos.
+| Method | Route | Access | Input and result |
+| --- | --- | --- | --- |
+| GET | `/catkeys/` | Session required | List of `{id,is_keyword,content}`. |
+| DELETE | `/catkeys/` | Superadmin | Query: `id`. Deletes the label and its associations through foreign keys. |
 
-## Ejemplos
+Labels are created or reused when saving music and posts; there is no separate creation route.
 
-Para obtener un token de PoW de login, pide primero un desafío y calcula su nonce como se indica arriba:
+## Files
+
+`GET /uploads/<file>` serves uploaded images and files. `GET /music/<file>` serves downloaded audio and thumbnails. Both require a session, disable directory listing, and use a cache duration of 3600 seconds.
+
+The storage service accepts uploaded JPEG, PNG, GIF, WebP, and WebM files, with a maximum size of 20 MiB per file. Fiber's global request body limit may reject a large request before it reaches the storage service. Music metadata routes share the `/music` prefix with files.
+
+## Examples
+
+To obtain a PoW token for sign-in, first request a challenge and calculate its nonce as described above:
 
 ```sh
 curl 'http://localhost:8080/proof-of-work/?intention=0'
 
-# Sustituye ambos valores por el JWT del desafío y el nonce calculado.
+# Replace both values with the challenge JWT and the calculated nonce.
 curl -X POST http://localhost:8080/proof-of-work/ \
   -H 'Content-Type: application/json' \
-  -d '{"jwt_challenge":"<JWT_DEL_DESAFIO>","Nonce":"<NONCE_CALCULADO>"}'
+  -d '{"jwt_challenge":"<CHALLENGE_JWT>","Nonce":"<CALCULATED_NONCE>"}'
 ```
 
-Guarda la respuesta de texto plano en `PROOF_TOKEN` y úsala una sola vez:
+Save the plain-text response in `PROOF_TOKEN` and use it once:
 
 ```sh
 curl -X POST http://localhost:8080/public/login \
   -H 'Content-Type: application/json' \
   -H "X-Proof-Of-Work: Bearer $PROOF_TOKEN" \
-  -d '{"username":"miusuario","password":"micontraseña"}'
+  -d '{"username":"myusername","password":"mypassword"}'
 
 curl 'http://localhost:8080/music/search?search_title=Song&page=1&asc=true' \
   -H "Authorization: Bearer $TOKEN"
 
 curl -X POST http://localhost:8080/posts/new \
   -H "Authorization: Bearer $TOKEN" \
-  -F 'title=Mi publicación' -F 'content=Contenido' \
-  -F 'thumbnail=@portada.png'
+  -F 'title=My post' -F 'content=Content' \
+  -F 'thumbnail=@cover.png'
 ```
 
-## Alcance de la base de datos
+## Database scope
 
-El esquema de inicialización está en `db/init.sql` y las operaciones en `src/db`. Las claves foráneas se activan para cada conexión SQLite. Las correcciones del esquema se aplican al crear tablas nuevas: `CREATE TABLE IF NOT EXISTS` no migra tablas existentes. No se incluye una migración automática que reconstruya tablas con datos.
+The initialization schema is in `db/init.sql`, and database operations are in `src/db`. Foreign keys are enabled for every SQLite connection. Schema corrections apply when creating new tables: `CREATE TABLE IF NOT EXISTS` does not migrate existing tables. There is no automatic migration that rebuilds tables containing data.

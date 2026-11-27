@@ -6,6 +6,7 @@ import (
 	"github.com/ranon-rat/kaiba-heaven/src/domain"
 	"github.com/ranon-rat/kaiba-heaven/src/domain/catkey"
 	"github.com/ranon-rat/kaiba-heaven/src/domain/music"
+	"github.com/ranon-rat/kaiba-heaven/src/domain/notifications"
 	"github.com/ranon-rat/kaiba-heaven/src/domain/users"
 	"github.com/ranon-rat/kaiba-heaven/src/middlewares"
 	"github.com/ranon-rat/kaiba-heaven/src/services/localfiles"
@@ -13,6 +14,7 @@ import (
 
 var mDB music.RepoDB
 var uDB users.RepoDB
+var nDB notifications.RepoDB
 var catkeyCache catkey.CatKeyCache
 var local *localfiles.Service
 
@@ -21,6 +23,7 @@ var validate = validator.New(validator.WithRequiredStructEnabled())
 func Setup(app *fiber.App, repos *domain.Repositories) {
 	mDB = repos.MusicDB
 	uDB = repos.UsersDB
+	nDB = repos.Notifications
 	catkeyCache = repos.CatKeyCache
 	local = localfiles.New()
 

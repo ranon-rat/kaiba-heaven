@@ -44,7 +44,7 @@ type UsedProofOfWork struct {
 
 // Add implements [workD.UsedIDsRepo].
 func (p *UsedProofOfWork) Add(ID string, intention proof.Intention) {
-	p.cache.Set(ID, intention, time.Minute*6)
+	p.cache.Set(ID, intention, time.Minute*10)
 }
 
 // Get implements [workD.UsedIDsRepo].
@@ -54,6 +54,6 @@ func (p *UsedProofOfWork) Get(ID string) (proof.Intention, bool) {
 
 func NewUsedProofOfWork() proof.UsedProofOfWork {
 	return &UsedProofOfWork{
-		cache: NewLocalCache[proof.Intention](time.Minute*6, time.Minute),
+		cache: NewLocalCache[proof.Intention](time.Minute*10, time.Minute),
 	}
 }

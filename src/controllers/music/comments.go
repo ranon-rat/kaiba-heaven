@@ -1,10 +1,13 @@
 package musicC
 
 import (
+	"fmt"
+	"log"
 	"strconv"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/ranon-rat/kaiba-heaven/src/domain/music"
+	"github.com/ranon-rat/kaiba-heaven/src/domain/notifications"
 	"github.com/ranon-rat/kaiba-heaven/src/domain/roles"
 	"github.com/ranon-rat/kaiba-heaven/src/domain/users"
 	globalsH "github.com/ranon-rat/kaiba-heaven/src/helpers/globals"
@@ -21,8 +24,21 @@ func PostNewComment(c fiber.Ctx) error {
 	}
 	currentUser, _ := globalsH.GetUser(c)
 	comment.UserID = &currentUser.ID
+	track, err := mDB.GetMusicByID(comment.MusicID)
+	if err != nil {
+		return globalsH.ErrorDB(c, err)
+	}
 	if err := mDB.NewComment(comment); err != nil {
 		return globalsH.ErrorDB(c, err)
+	}
+	if track.CreatedBy != nil && *track.CreatedBy != currentUser.ID {
+		if err := nDB.NewNotification(&notifications.NewNotification{
+			UserID:     *track.CreatedBy,
+			Content:    fmt.Sprintf("@%s commented on your track: %s", currentUser.Username, track.Title),
+			RedirectTo: fmt.Sprintf("/music/comments.html?id=%d#discussion", comment.MusicID),
+		}); err != nil {
+			log.Printf("failed to create music comment notification: %v", err)
+		}
 	}
 	return c.JSON(fiber.Map{
 		"message": "done",

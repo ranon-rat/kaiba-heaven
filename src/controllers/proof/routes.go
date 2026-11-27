@@ -48,7 +48,7 @@ func GetProofOfWork(c fiber.Ctx) error {
 	challengeStr := utils.GenerateRandStr(64, consts.Charset)
 	challenge := new(proof.Challenge)
 	tokenstr, err := jwt.NewWithClaims(jwt.SigningMethodHS256, proof.ChallengeJWT{
-		ExpiresAt:       jwt.NewNumericDate(time.Now().Add(5 * time.Minute)),
+		ExpiresAt:       jwt.NewNumericDate(time.Now().Add(15 * time.Minute)),
 		IssuedAt:        jwt.NewNumericDate(time.Now()),
 		ID:              uuid.NewV7(),
 		ChallengeString: challengeStr,
@@ -104,7 +104,7 @@ func PostProofOfWork(c fiber.Ctx) error {
 	}
 	// here i should generate a jwt
 	tokenstr, err := jwt.NewWithClaims(jwt.SigningMethodHS256, proof.Solved{
-		ExpiresAt: jwt.NewNumericDate(time.Now().Add(2 * time.Minute)),
+		ExpiresAt: jwt.NewNumericDate(time.Now().Add(7 * time.Minute)),
 		IssuedAt:  jwt.NewNumericDate(time.Now()),
 		Intention: challengeJWT.Intention,
 		ID:        challengeJWT.ID,

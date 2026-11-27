@@ -7,6 +7,7 @@ import (
 	"github.com/ranon-rat/kaiba-heaven/src/db"
 	catkeyDB "github.com/ranon-rat/kaiba-heaven/src/db/catkey"
 	musicDB "github.com/ranon-rat/kaiba-heaven/src/db/music"
+	notificationsDB "github.com/ranon-rat/kaiba-heaven/src/db/notifications"
 	passwordResetDB "github.com/ranon-rat/kaiba-heaven/src/db/passwordReset"
 	playlistDB "github.com/ranon-rat/kaiba-heaven/src/db/playlist"
 	postsDB "github.com/ranon-rat/kaiba-heaven/src/db/posts"
@@ -35,6 +36,6 @@ func main() {
 	repos.MusicDB = musicDB.NewMusicDB(db.DB)
 	repos.PlaylistDB = playlistDB.NewPlaylistDB(db.DB)
 	repos.PostsDB = postsDB.NewPostDB(db.DB)
-
+	repos.Notifications = notificationsDB.NewNotificationsDB(db.DB)
 	log.Println(router.Setup(&repos))
 }

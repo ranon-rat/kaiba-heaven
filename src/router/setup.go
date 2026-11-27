@@ -7,6 +7,7 @@ import (
 	"github.com/gofiber/fiber/v3/middleware/static"
 	catkeysC "github.com/ranon-rat/kaiba-heaven/src/controllers/catkeys"
 	musicC "github.com/ranon-rat/kaiba-heaven/src/controllers/music"
+	notificationsC "github.com/ranon-rat/kaiba-heaven/src/controllers/notifications"
 	passwordResetsC "github.com/ranon-rat/kaiba-heaven/src/controllers/passwordResets"
 	playlistsC "github.com/ranon-rat/kaiba-heaven/src/controllers/playlists"
 	postsC "github.com/ranon-rat/kaiba-heaven/src/controllers/posts"
@@ -52,6 +53,7 @@ func newApp(repos *domain.Repositories) *fiber.App {
 	postsC.Setup(app, repos)
 	playlistsC.Setup(app, repos)
 	proofC.Setup(app, repos)
+	notificationsC.Setup(app, repos)
 
 	return app
 }

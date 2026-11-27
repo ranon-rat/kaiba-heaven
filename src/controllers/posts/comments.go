@@ -1,9 +1,12 @@
 package postsC
 
 import (
+	"fmt"
+	"log"
 	"strconv"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/ranon-rat/kaiba-heaven/src/domain/notifications"
 	"github.com/ranon-rat/kaiba-heaven/src/domain/posts"
 	"github.com/ranon-rat/kaiba-heaven/src/domain/roles"
 	"github.com/ranon-rat/kaiba-heaven/src/domain/users"
@@ -22,8 +25,21 @@ func NewComment(c fiber.Ctx) error {
 	}
 	currentUser, _ := globalsH.GetUser(c)
 	newComment.UserID = &currentUser.ID
+	post, err := pDB.GetPostByID(newComment.PostID)
+	if err != nil {
+		return globalsH.ErrorDB(c, err)
+	}
 	if err := pDB.NewComment(&newComment); err != nil {
 		return globalsH.ErrorDB(c, err)
+	}
+	if post.CreatedBy != nil && *post.CreatedBy != currentUser.ID {
+		if err := nDB.NewNotification(&notifications.NewNotification{
+			UserID:     *post.CreatedBy,
+			Content:    fmt.Sprintf("@%s commented on your post: %s", currentUser.Username, post.Title),
+			RedirectTo: fmt.Sprintf("/posts/individual.html?id=%d#discussion", newComment.PostID),
+		}); err != nil {
+			log.Printf("failed to create post comment notification: %v", err)
+		}
 	}
 	return c.JSON(fiber.Map{
 		"message": "done",

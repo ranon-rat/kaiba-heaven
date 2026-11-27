@@ -188,6 +188,18 @@ CREATE TABLE IF NOT EXISTS posts_comments (
     FOREIGN KEY (post_id) REFERENCES posts(id) ON DELETE CASCADE,
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
 );
+
+CREATE TABLE IF NOT EXISTS notifications(
+    ID INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INT NOT NULL,
+    content TEXT,
+    redirect_to TEXT,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    Seen BOOLEAN NOT NULL DEFAULT FALSE,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+/*
 -- just a log to have
 -- only last 10 days, only for superadmins and admins
 CREATE TABLE IF NOT EXISTS movements (
@@ -197,5 +209,5 @@ CREATE TABLE IF NOT EXISTS movements (
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (made_by) REFERENCES users(id) ON DELETE SET NULL
 
-);
+);*/
 -- rest are migration  stuff, which for now its not going to be necessary

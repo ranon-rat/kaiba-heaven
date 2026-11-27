@@ -35,6 +35,12 @@ async function loadImages(): Promise<string[]> {
 export async function applyBackground(screen: string): Promise<void> {
   const section = sectionName(screen);
   activeSection = section;
+  if (screen === "login" || screen === "password-reset") {
+    const image = "/images/watchdog%20eyes.gif";
+    selected.set(section, image);
+    document.body.style.setProperty("--section-background", `url(${JSON.stringify(image)})`);
+    return;
+  }
   try {
     images ??= loadImages();
     const available = await images;

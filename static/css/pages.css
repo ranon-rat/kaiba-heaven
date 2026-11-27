@@ -1,5 +1,6 @@
-body[data-screen="login"]::before {
-  background-image: linear-gradient(#0b080b9c, #0b080bc4), var(--section-background, url("/images/walking%20by.jpg"));
+body[data-screen="login"]::before,
+body[data-screen="password-reset"]::before {
+  background-image: linear-gradient(#0b080b9c, #0b080bc4), url("/images/watchdog%20eyes.gif");
 }
 
 .login-screen {

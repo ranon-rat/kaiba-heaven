@@ -55,6 +55,10 @@ const track = {
   created_at: "2026-11-01T00:00:00Z",
 };
 const tracks = [track];
+const codeFence = String.fromCharCode(96).repeat(3);
+const javascriptExample = 'const total = 1 < 2 && 3 > 0;\nconsole.log("<script>window.codeXSS=true</script>");\n';
+const htmlExample = '<img src=x onerror="window.codeXSS=true">\n&lt;literal&gt; &amp;\n';
+const unknownExample = '<script>window.codeXSS=true</script>\n';
 const post = {
   id: 1,
   title: "A note from the network",
@@ -66,6 +70,11 @@ const post = {
   keywords: "friends",
   created_at: "2026-11-01T00:00:00Z",
 };
+post.content += '\n\n' + codeFence + 'javascript\n' + javascriptExample + codeFence + '\n\n'
+  + codeFence + 'html\n' + htmlExample + codeFence + '\n\n'
+  + codeFence + 'not-a-language\n' + unknownExample + codeFence + '\n\n'
+  + codeFence + '\nconst automatic = 42;\nconsole.log(automatic);\n' + codeFence + '\n\n'
+  + '`plain <code> &lt;literal&gt;`';
 const posts = [post, ...[3, 2, 4, null].map((owner, index) => ({
   ...post, id: 10 + index, created_by: owner,
   thumbnail_url: index === 3 ? null : post.thumbnail_url,
@@ -87,6 +96,7 @@ const playlistMembers = new Map([[7, playlistTracks], [9, []]]);
 const canManage = (actor, owner) => actor === 1 || actor === owner || (actor === 2 && (owner === null || owner === 3));
 const catkeys = [{ id: 1, content: "ambient", is_keyword: true }, { id: 2, content: "Notes", is_keyword: false }];
 let replies = [{ id: 1, user_id: 1, username: "superadmin", content: "# A reply\nHello **everyone**.", created_at: "2026-11-01T00:00:00Z" }];
+replies[0].content += '\n\n' + codeFence + 'python\nprint("reply")\n' + codeFence;
 let notifications = [
   {id:1, content:'@normaluser commented on your post', redirect_to:'/posts/individual.html?id=1#discussion'},
   {id:2, content:'@adminuser commented on your track', redirect_to:'/music/comments.html?id=1#discussion'},
@@ -549,11 +559,6 @@ try {
       await waitFor("document.querySelector('.user-card .avatar img')?.naturalWidth > 0 && document.querySelector('.user-card-banner img')?.naturalWidth > 0");
       await checkAvatarLayer();
       await screenshot('members-desktop');
-      await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
-      await checkAvatarLayer();
-      await screenshot('members-mobile');
-      await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
-      await evaluate("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))");
     }
     const point = await evaluate(`(() => {
       const card = document.querySelector(${JSON.stringify(selector)});
@@ -565,8 +570,10 @@ try {
       return { x, y, href: primary.href, hit: document.elementFromPoint(x, y)?.closest('a')?.href };
     })()`);
     assert.equal(point.hit, point.href);
+    await evaluate("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))");
     await send('Input.dispatchMouseEvent', {type: 'mousePressed', x: point.x, y: point.y, button: 'left', clickCount: 1});
     await send('Input.dispatchMouseEvent', {type: 'mouseReleased', x: point.x, y: point.y, button: 'left', clickCount: 1});
+    await sleep(200);
     await waitFor(`location.href === ${JSON.stringify(point.href)} && Boolean(document.querySelector(${JSON.stringify(detail)}))`);
   }
   await route('/users/edit.html?id=3', '#password-form');
@@ -646,12 +653,23 @@ try {
     const rect = button.getBoundingClientRect();
     return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
   })()`);
+  await evaluate("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))");
   await send('Input.dispatchMouseEvent', {type: 'mousePressed', ...playPoint, button: 'left', clickCount: 1});
   await send('Input.dispatchMouseEvent', {type: 'mouseReleased', ...playPoint, button: 'left', clickCount: 1});
   await waitFor("document.querySelector('#audio-player').currentTime > 0");
   assert.equal(await evaluate('location.pathname'), '/music/index.html');
   await evaluate("window.savedPlayer = document.querySelector('#audio-player')");
   await route("/posts/individual.html?id=1", "#post-detail .markdown strong");
+  assert.equal(await evaluate('window.hljs.versionString'), '11.12.0');
+  assert.equal(await evaluate("Boolean(document.querySelector('#post-detail pre code.language-javascript.hljs .hljs-keyword'))"), true);
+  assert.equal(await evaluate("document.querySelector('#post-detail code.language-javascript').textContent"), javascriptExample);
+  assert.equal(await evaluate("document.querySelector('#post-detail code.language-html').textContent"), htmlExample);
+  assert.equal(await evaluate("document.querySelector('#post-detail code.language-not-a-language').textContent"), unknownExample);
+  assert.equal(await evaluate("document.querySelector('#post-detail code.language-not-a-language').classList.contains('hljs')"), false);
+  assert.equal(await evaluate("document.querySelectorAll('#post-detail pre code.hljs').length"), 3);
+  assert.equal(await evaluate("document.querySelector('#post-detail .markdown > p:last-child code').textContent"), 'plain <code> &lt;literal&gt;');
+  assert.equal(await evaluate("Boolean(document.querySelector('#post-detail .markdown > p:last-child code.hljs')) || window.codeXSS === true"), false);
+  assert.equal(await evaluate("getComputedStyle(document.querySelector('#post-detail .hljs-keyword')).color !== getComputedStyle(document.querySelector('#post-detail pre code')).color"), true);
   await waitFor("document.querySelector('.post-background img')?.naturalWidth > 0");
   assert.equal(await evaluate(`(() => {
     const background = document.querySelector('.post-background');
@@ -671,6 +689,7 @@ try {
   assert.equal(await evaluate("document.querySelector('#post-detail .markdown').textContent.includes('<img src=x onerror=window.xss=true>')"), true);
   assert.equal(await evaluate("window.xss === true"), false);
   await waitFor("document.querySelectorAll('.comment').length === 1");
+  assert.equal(await evaluate("Boolean(document.querySelector('.comment pre code.language-python.hljs .hljs-built_in'))"), true);
   await evaluate(`document.querySelector('[name=content]').value='**A new reply**'; document.querySelector('#comment-form').requestSubmit()`);
   await waitFor("document.querySelectorAll('.comment').length === 2");
   assert.equal(await evaluate("document.querySelector('.comment:last-child strong').textContent"), "A new reply");
@@ -690,12 +709,15 @@ try {
     transfer.items.add(new File([bytes], 'cover.png', {type:'image/png'}));
     form.querySelector('[name=thumbnail]').files=transfer.files;
     document.querySelector('#post-preview-section').open=true;
+    form.querySelector('[name=content]').value+='\n\n'+String.fromCharCode(96).repeat(3)+'javascript\nconst preview = 42;\n'+String.fromCharCode(96).repeat(3);
     form.requestSubmit();
   }`);
+  await waitFor("Boolean(document.querySelector('#post-preview pre code.hljs .hljs-keyword'))");
   await waitFor("document.querySelector('#post-form-status').textContent.includes('could not be saved')");
   assert.equal(await evaluate("document.querySelector('#post-form [name=content]').value.includes('**friends**')"), true);
   await evaluate("document.querySelector('#post-form [name=title]').value='Published post'; document.querySelector('#post-form').requestSubmit()");
   await waitFor("document.querySelector('#post-detail h1')?.textContent === 'Published post'");
+  assert.equal(await evaluate("Boolean(document.querySelector('#post-detail pre code.hljs .hljs-keyword'))"), true);
   const newPostID = Number(new URL(await evaluate('location.href')).searchParams.get('id'));
   const newPost = posts.find((entry) => entry.id === newPostID);
   const thumbnailBeforeEdit = newPost.thumbnail_url;
@@ -885,6 +907,11 @@ try {
   await evaluate("document.querySelector('#publish-music-cancel').click()");
   assert.equal(await evaluate("document.querySelector('#publish-music-panel').hidden"), true);
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await route('/users/index.html', '.user-card');
+  await waitFor("document.querySelector('.user-card .avatar img')?.naturalWidth > 0 && document.querySelector('.user-card-banner img')?.naturalWidth > 0");
+  await checkAvatarLayer();
+  await screenshot('members-mobile');
+  await route('/music/index.html', '.music-card');
   await evaluate("document.querySelector('#menu-toggle').click()");
   assert.equal(await evaluate("document.querySelector('#menu-toggle').getAttribute('aria-expanded')"), "true");
   assert.equal(await evaluate("document.querySelector('#sidebar').classList.contains('is-open')"), true);

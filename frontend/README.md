@@ -12,7 +12,7 @@ make build-web
 
 The command requires Go, TypeScript (`tsc`, tested with 5.9.3) and `unzip`. It extracts the ZIP packages in `static/vendor/`, compiles TypeScript into `static/js/`, then generates HTML from `templates/` into `static/`.
 
-Tailwind and Marked are stored locally, including their ZIP archives and licenses. Builds do not download dependencies. The Tailwind browser package is the existing development version supplied for this project.
+Tailwind, Marked, and Highlight.js are stored locally, including their ZIP archives and licenses. Builds do not download dependencies. The Tailwind browser package is the existing development version supplied for this project.
 
 All text, including page titles and the brand, uses the system Courier font stack. No font files are bundled.
 
@@ -48,6 +48,10 @@ All text, including page titles and the brand, uses the system Courier font stac
 The token is stored in `localStorage` under `kaiba.token`. API calls use the current origin. UI visibility follows the backend permissions; the API must still enforce them.
 
 Plain text uses `textContent`. Markdown first escapes `&`, `<` and `>`, then uses Marked. A separate allowlist copies only approved nodes and safe link protocols into the live DOM. Inline HTML, event handlers, embedded media and executable links cannot survive that step.
+
+Markdown code blocks use Highlight.js 11.12.0 with the GitHub Dark theme. `static/vendor/highlightjs.zip` contains the official browser bundle with common languages, the stylesheet, the BSD-3-Clause license, and source checksums. `make build-web` extracts it into `static/vendor/highlightjs/`; pages load those local files.
+
+Add a language after the opening code fence, such as `javascript`, `go`, `python`, or `html`, to select its syntax. Blocks without a language use automatic detection. Unsupported languages remain plain code. The shared Markdown renderer highlights posts, comments, track descriptions, and editor previews after building the sanitized DOM. Code remains text, including HTML examples and literal entities. Inline code keeps its existing styling.
 
 The music page includes a New music form. It posts the source URL and optional title, subtitle, description, categories and keywords to `/music/new`. It prevents duplicate submissions while downloading, preserves the form on errors and opens the published track on success.
 

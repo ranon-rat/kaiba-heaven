@@ -10,6 +10,7 @@ static/*/*.html
 static/examples/components.html
 *.map
 /static/vendor/marked
+/static/vendor/highlightjs
 *.mjs
 *.db
 *.mjs

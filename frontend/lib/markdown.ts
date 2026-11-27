@@ -1,3 +1,5 @@
+import { highlightCode } from "./highlight.js";
+
 declare global {
   interface Window {
     marked: {
@@ -51,11 +53,24 @@ export function markdown(content: string): DocumentFragment {
           // Invalid URLs remain plain link text.
         }
       }
-      copy(child, clean);
+      if (child.tagName === "CODE") {
+        // Undo the preprocessing escape once, as text, after Marked escapes code.
+        clean.textContent = (child.textContent ?? "")
+          .replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&");
+        if (child.parentElement?.tagName === "PRE") {
+          const language = [...child.classList].find((name) => /^language-[\w+-]+$/.test(name));
+          if (language) {
+            clean.classList.add(language);
+          }
+        }
+      } else {
+        copy(child, clean);
+      }
       target.appendChild(clean);
     }
   }
 
   copy(parsed.body, output);
+  highlightCode(output);
   return output;
 }

@@ -41,6 +41,7 @@ All text, including page titles and the brand, uses the system Courier font stac
 | `/posts/index.html` | Search posts. |
 | `/posts/individual.html?id=...` | Read a post, its discussion and permitted edit/delete actions. |
 | `/posts/edit.html` | Publish a post, or edit one via `?id=...`. |
+| `/notifications/index.html` | Read notifications, open discussions, mark all as seen, or delete all. |
 | `/catkeys/index.html` | Category and keyword list for administrators, with deletion for the superadmin. |
 | `/password-requests/index.html` | Superadmin review of password requests. |
 
@@ -54,6 +55,14 @@ Posts support Markdown, thumbnails, categories and keywords. Editing preserves a
 
 The player supports native seeking and remains mounted during internal navigation. It plays the current search list first, requests and appends another page only when needed, and loops back to the beginning when the results are exhausted. Selecting a playlist uses that playlist as the queue. Clicking the track area in the player opens its internal discussion section without stopping the audio. The Next track button uses the same queue and pagination as automatic advancement. Up next shows the loaded upcoming tracks, allows selecting one directly, and marks the wrap back to the beginning. Opening this list does not fetch another search page. Reloading the whole page stops playback. Authenticated local audio loads as a Blob before playback.
 
+## Notifications
+
+The bell uses `static/svgs/bell.svg`, or `bell-ring.svg` when notifications are unread. It appears in the sidebar and mobile header with the current user's unread count from `/notifications/not-seen`. The count refreshes during navigation, when the window gains focus, and after notification actions.
+
+The notification page initially shows unread messages. Search, status filters, and pagination use `/notifications/search`. Selecting a notification opens its discussion. `Mark all seen` calls `/notifications/make-seen` and updates the list and counter. `Delete all` asks for confirmation before calling `/notifications/delete-all`. Opening the page or a message does not automatically mark notifications as seen.
+
+Notification text uses `textContent`. Only links to HTML pages on the current origin are clickable. Each API call uses the current session token; notification data is not stored in the browser.
+
 ## Verification
 
 ```sh
@@ -62,7 +71,7 @@ go test ./cmd/static-generator
 node tests/frontend-browser.mjs
 ```
 
-The browser test uses Node's built-in modules and a local Google Chrome installation (`CHROME_BIN` can override its path). It runs a temporary server with API fixtures, without modifying the application database. It checks sign-in, recovery, role visibility, permissions, search, Markdown/XSS, comments, authenticated files, playback across navigation, the mobile menu and sign-out. Screenshots are written to the system temporary folder.
+The browser test uses Node's built-in modules and a local Google Chrome installation (`CHROME_BIN` can override its path). It runs a temporary server with API fixtures, without modifying the application database. It checks sign-in, recovery, role visibility, permissions, notifications and unread counts, search, Markdown/XSS, comments, authenticated files, playback across navigation, the mobile menu and sign-out. Screenshots are written to the system temporary folder.
 
 The Go router serves generated pages and frontend assets from `DIR_STATIC`. Its dedicated static-route test checks serving and authentication boundaries. See `sections/backend-notes.md` for the remaining database integration observations; passing browser tests with fixtures does not establish that every query works against a real database.
 

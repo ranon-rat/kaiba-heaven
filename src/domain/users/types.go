@@ -45,11 +45,11 @@ type UserUploads struct {
 }
 type BasicImportantInfo struct {
 	RoleID   roles.Role `json:"role_id" form:"role_id" db:"role_id" `
-	Username string     `json:"username" form:"username" db:"username" validate:"max=255,min=3,required"`
+	Username string     `json:"username" form:"username" db:"username" validate:"max=255,min=1,required"`
 }
 type NewUserBasicInfo struct {
 	BasicImportantInfo
-	Name string `json:"name" form:"name" db:"name" validate:"max=255,min=8,required"`
+	Name string `json:"name" form:"name" db:"name" validate:"max=255,min=1,required"`
 	// some uploading stuff
 	ProfilePictureURL *string `json:"profile_picture_url" form:"-" db:"profile_picture_url"` // just specify the path where it was installed
 	ProfileBannerURL  *string `json:"profile_banner_url"  form:"-" db:"profile_banner_url"`

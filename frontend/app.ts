@@ -19,6 +19,8 @@ import { mountPostEditor } from "./pages/post-editor.js";
 import { mountMusicEditor } from "./pages/music-editor.js";
 import { mountPost, mountPosts } from "./pages/posts.js";
 import { mountProfile, mountUserEditor, mountUsers } from "./pages/users.js";
+import { mountNotifications } from "./pages/notifications.js";
+import { refreshNotificationCount } from "./lib/ui/notification-count.js";
 
 function closeMenu(): void {
   find<HTMLElement>("#sidebar").classList.remove("is-open");
@@ -71,6 +73,7 @@ async function mountPage(): Promise<void> {
   const status = find<HTMLElement>("#page-status");
   status.hidden = true;
   const token = getToken();
+  void refreshNotificationCount();
   if (!token) {
     if (isPublic) {
       mountAuth(screen === "password-reset");
@@ -142,6 +145,9 @@ async function mountPage(): Promise<void> {
       case "playlists":
         mountPlaylists();
         break;
+      case "notifications":
+        mountNotifications();
+        break;
       case "playlist-detail":
         await mountPlaylist(viewer);
         break;
@@ -209,4 +215,7 @@ document.addEventListener("page:ready", () => {
 });
 setupNavigation();
 setupPlayer();
+window.addEventListener("focus", () => {
+  void refreshNotificationCount();
+});
 void mountPage();

@@ -1,0 +1,33 @@
+{{define "title"}}Notifications · Kaiba Heaven{{end}}
+{{define "page"}}notifications{{end}}
+{{define "content"}}
+<div class="page-heading">
+  <h1 tabindex="-1">Notifications</h1>
+  <div class="card-actions">
+    <button id="notifications-mark-seen" type="button" class="button button-secondary">Mark all seen</button>
+    <button id="notifications-delete-all" type="button" class="button button-secondary danger">Delete all</button>
+  </div>
+</div>
+<form id="notifications-form" class="search-panel">
+  <div class="search-primary">
+    <label class="search-input">
+      <span class="field-label">Search notifications</span>
+      <input name="search" type="search" placeholder="Find a notification…">
+    </label>
+    <button type="submit" class="button">Search {{template "icon" "arrow-up-right"}}</button>
+  </div>
+  <label class="notification-filter">
+    <span class="field-label">Status</span>
+    <select name="seen">
+      <option value="false">Unread</option>
+      <option value="">All notifications</option>
+      <option value="true">Seen</option>
+    </select>
+  </label>
+</form>
+<p id="notifications-status" class="notice" role="status" hidden></p>
+{{template "results-header" "Notifications"}}
+<div data-results class="notification-list"></div>
+{{template "pagination" .}}
+{{end}}
+{{template "layout" .}}

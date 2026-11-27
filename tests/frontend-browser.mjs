@@ -12,6 +12,7 @@ const challenges = new Map();
 const solvedProofs = new Map();
 let nextProofZeros = 2;
 let failNextChallenge = false;
+let failNextNotificationAction = false;
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jU1sAAAAASUVORK5CYII=", "base64");
 const audio = Buffer.alloc(44 + 8000 * 30);
 audio.write("RIFF", 0);
@@ -86,6 +87,14 @@ const playlistMembers = new Map([[7, playlistTracks], [9, []]]);
 const canManage = (actor, owner) => actor === 1 || actor === owner || (actor === 2 && (owner === null || owner === 3));
 const catkeys = [{ id: 1, content: "ambient", is_keyword: true }, { id: 2, content: "Notes", is_keyword: false }];
 let replies = [{ id: 1, user_id: 1, username: "superadmin", content: "# A reply\nHello **everyone**.", created_at: "2026-11-01T00:00:00Z" }];
+let notifications = [
+  {id:1, content:'@normaluser commented on your post', redirect_to:'/posts/individual.html?id=1#discussion'},
+  {id:2, content:'@adminuser commented on your track', redirect_to:'/music/comments.html?id=1#discussion'},
+  {id:3, content:'Unsafe <img src=x onerror=window.notificationXSS=true>', redirect_to:'javascript:window.notificationXSS=true'},
+  ...Array.from({length:17}, (_, index) => ({id:index+4, content:'Older post reply '+index, redirect_to:'/posts/individual.html?id=1#discussion'})),
+].map(item => ({...item, user_id:1, seen:false, created_at:'2026-11-26T12:00:00Z'}));
+notifications.push({id:21, user_id:1, content:'Already seen reply', redirect_to:'/posts/individual.html?id=1#discussion', seen:true, created_at:'2026-11-25T12:00:00Z'});
+notifications.push({id:101, user_id:3, content:'A reply to your track', redirect_to:'/music/comments.html?id=1#discussion', seen:false, created_at:'2026-11-26T12:00:00Z'});
 
 const server = createServer(async (req, res) => {
   try {
@@ -159,7 +168,7 @@ const server = createServer(async (req, res) => {
       json({ message: "ok" });
       return;
     }
-    const apiPath = /^\/(users|posts|music|playlist|catkeys|password-resets|public)\//.test(pathname) && !pathname.endsWith(".html");
+    const apiPath = /^\/(users|posts|music|playlist|catkeys|password-resets|notifications|public)\//.test(pathname) && !pathname.endsWith(".html");
     const protectedMedia = /^\/(uploads|music)\/.*\.(png|wav)$/.test(pathname);
     if ((apiPath || protectedMedia) && !valid) {
       json({ message: "authentication required" }, 401);
@@ -170,7 +179,27 @@ const server = createServer(async (req, res) => {
       res.end(pathname.endsWith("wav") ? audio : png);
       return;
     }
-    if (pathname === "/users/me") {
+    if (pathname === '/notifications/not-seen') {
+      json({count:notifications.filter(item => item.user_id === role && !item.seen).length});
+    } else if (pathname === '/notifications/search') {
+      const search = url.searchParams.get('search')?.toLowerCase() ?? '';
+      const seen = url.searchParams.get('seen');
+      const page = Number(url.searchParams.get('page')) || 1;
+      const items = notifications.filter(item => item.user_id === role && item.content.toLowerCase().includes(search) && (seen === null || item.seen === (seen === 'true')));
+      json(items.slice((page-1)*18, page*18));
+    } else if (pathname === '/notifications/make-seen' || pathname === '/notifications/delete-all') {
+      if (failNextNotificationAction) {
+        failNextNotificationAction = false;
+        json({message:'Notification update failed. Please try again.'}, 503);
+      } else {
+        if (req.method === 'PUT') {
+          notifications.filter(item => item.user_id === role).forEach(item => { item.seen = true; });
+        } else if (req.method === 'DELETE') {
+          notifications = notifications.filter(item => item.user_id !== role);
+        }
+        json({message:'done'});
+      }
+    } else if (pathname === "/users/me") {
       json(user(role));
     } else if (pathname === "/users/individual") {
       const id = Number(url.searchParams.get("id")) || role;
@@ -465,6 +494,41 @@ try {
   await evaluate(`document.querySelector('[name=password]').value='password'; document.querySelector('#auth-form').requestSubmit()`);
   await waitFor("location.pathname === '/users/profile.html' && document.querySelector('#profile h1')?.textContent === 'Network Member'");
   assert.equal(await evaluate("localStorage.getItem('kaiba.token')"), "role-1");
+  await waitFor("document.querySelector('[data-notification-count]').textContent === '20'");
+  await evaluate("document.querySelector('#sidebar [data-nav=notifications]').click()");
+  await waitFor("document.querySelectorAll('.notification-row').length === 18");
+  assert.equal(await evaluate("document.querySelector('#notifications-mark-seen').textContent"), 'Mark all seen');
+  assert.equal(await evaluate("document.querySelector('[data-nav=notifications]').getAttribute('aria-current')"), 'page');
+  assert.equal(await evaluate("document.querySelector('[data-notification-id=\"3\"]').tagName"), 'ARTICLE');
+  assert.equal(await evaluate("document.querySelector('[data-notification-id=\"3\"]').textContent.includes('<img src=x') && !document.querySelector('.notification-row img, .notification-row script') && window.notificationXSS !== true"), true);
+  await screenshot('notifications-desktop');
+  await evaluate("document.querySelector('[data-next]').click()");
+  await waitFor("document.querySelector('[data-page-label]').textContent === 'Page 2' && document.querySelectorAll('.notification-row').length === 2");
+  await evaluate("document.querySelector('[data-previous]').click()");
+  await waitFor("Boolean(document.querySelector('[data-notification-id=\"1\"]'))");
+  await evaluate("document.querySelector('[data-notification-id=\"1\"]').click()");
+  await waitFor("location.pathname === '/posts/individual.html' && location.hash === '#discussion' && Boolean(document.querySelector('#post-detail h1'))");
+  await route('/notifications/index.html', '.notification-row');
+  await evaluate("document.querySelector('#notifications-form [name=search]').value='track'; document.querySelector('#notifications-form').requestSubmit()");
+  await waitFor("document.querySelectorAll('.notification-row').length === 1");
+  await evaluate("document.querySelector('[data-notification-id=\"2\"]').click()");
+  await waitFor("location.pathname === '/music/comments.html' && location.hash === '#discussion' && Boolean(document.querySelector('#music-detail h1'))");
+  await route('/notifications/index.html', '.notification-row');
+  failNextNotificationAction = true;
+  await evaluate("document.querySelector('#notifications-mark-seen').click()");
+  await waitFor("document.querySelector('#notifications-status').textContent.includes('update failed') && !document.querySelector('#notifications-mark-seen').disabled");
+  assert.equal(await evaluate("document.querySelector('[data-notification-count]').textContent"), '20');
+  await evaluate("document.querySelector('#notifications-mark-seen').click()");
+  await waitFor("document.querySelector('#notifications-status').textContent === 'All notifications marked as seen.' && document.querySelectorAll('.notification-row').length === 0");
+  assert.equal(await evaluate("[...document.querySelectorAll('[data-notification-count]')].every(node => node.hidden)"), true);
+  await evaluate("document.querySelector('#notifications-form [name=seen]').value='true'; document.querySelector('#notifications-form').requestSubmit()");
+  await waitFor("document.querySelectorAll('.notification-row[data-seen=true]').length === 18");
+  await evaluate("window.confirm=()=>false; document.querySelector('#notifications-delete-all').click()");
+  assert.equal(notifications.filter(item => item.user_id === 1).length, 21);
+  await evaluate("window.confirm=()=>true; document.querySelector('#notifications-delete-all').click()");
+  await waitFor("document.querySelector('#notifications-status').textContent === 'Notifications deleted.' && document.querySelectorAll('.notification-row').length === 0");
+  assert.equal(notifications.filter(item => item.user_id === 3).length, 1);
+  await route('/users/profile.html', '#profile h1');
   const loginProofs = observed.filter(item => item.path === '/public/login').map(item => item.proof);
   assert.equal(loginProofs.length, 2);
   assert.equal(new Set(loginProofs).size, 2, 'Each login attempt needs a fresh proof');
@@ -666,7 +730,7 @@ try {
   assert.equal(tracks.some((entry) => entry.id === 2), false);
   assert.equal(await evaluate("document.querySelector('#player').hidden"), true);
   // The loaded search list plays first; only its end fetches the next page.
-  await waitFor("Boolean(document.querySelector('#search-form'))");
+  await waitFor("Boolean(document.querySelector('.music-card'))");
   await evaluate("document.querySelector('#search-form [name=search_title]').value='queue'; document.querySelector('#search-form').requestSubmit()");
   await waitFor("document.querySelectorAll('.music-card').length === 18");
   assert.equal(observed.filter((entry) => entry.path === '/music/search' && entry.query.includes('search_title=queue') && entry.query.includes('page=2')).length, 0);
@@ -795,6 +859,7 @@ try {
   await evaluate("localStorage.setItem('kaiba.token','role-3')");
   await route("/users/index.html", ".user-card");
   assert.equal(await evaluate("document.querySelector('[data-admin]').hidden && document.querySelector('[data-superadmin]').hidden && document.querySelector('#create-user-link').hidden"), true);
+  await waitFor("document.querySelector('[data-notification-count]').textContent === '1'");
   await route("/users/edit.html?id=1", "#user-form");
   await waitFor("document.querySelector('#page-status').textContent.includes('permission')");
   assert.equal(await evaluate("document.querySelector('#user-form').hidden"), true);
@@ -834,6 +899,13 @@ try {
   await evaluate("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))");
   assert.equal(await evaluate("document.querySelector('#player-queue').hidden"), true);
 
+  await evaluate("document.querySelector('.mobile-notifications').click()");
+  await waitFor("document.body.dataset.screen === 'notifications' && document.querySelectorAll('.notification-row').length === 1");
+  assert.equal(await evaluate("document.documentElement.scrollWidth <= innerWidth"), true);
+  await screenshot('notifications-mobile');
+  await evaluate("document.querySelector('#notifications-mark-seen').click()");
+  await waitFor("document.querySelector('#notifications-status').textContent === 'All notifications marked as seen.'");
+  assert.equal(await evaluate("[...document.querySelectorAll('[data-notification-count]')].every(node => node.hidden)"), true);
   await evaluate("document.querySelector('#logout').click()");
   await waitFor("document.body.dataset.screen === 'login'");
   assert.equal(await evaluate("localStorage.getItem('kaiba.token')"), null);
@@ -850,7 +922,7 @@ try {
   assert.ok(observed.some((item) => item.path === "/music/track.wav" && item.token === "Bearer role-1"));
   assert.ok(observed.some((item) => item.path === "/uploads/avatar.png" && item.token === "Bearer role-1"));
   assert.deepEqual(errors, [], "Uncaught browser exceptions");
-  console.log("PASS: proof of work (all intentions, fresh tokens, retries and cancellation), posts and music CRUD, role permission matrix, queued search/playlist playback, lazy next page, looping, manual next, interactive upcoming queue, player discussion links, login, recovery, role menus, user permissions, music publishing (validation, error recovery, authenticated payload and redirect), search, Markdown/XSS, replies, protected media, persistent playback, mobile layout and logout.");
+  console.log("PASS: notifications (counts, filters, pagination, discussion links, mark all seen, deletion, account isolation and mobile bell), proof of work (all intentions, fresh tokens, retries and cancellation), posts and music CRUD, role permission matrix, queued search/playlist playback, lazy next page, looping, manual next, interactive upcoming queue, player discussion links, login, recovery, role menus, user permissions, music publishing (validation, error recovery, authenticated payload and redirect), search, Markdown/XSS, replies, protected media, persistent playback, mobile layout and logout.");
   console.log("Screenshots: /tmp/kaiba-{login,music}-{desktop,mobile}.png");
 } finally {
   socket?.close();

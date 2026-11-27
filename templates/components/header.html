@@ -1,5 +1,6 @@
 {{define "header"}}
 <header class="topbar">
   <button id="menu-toggle" class="icon-button mobile-menu" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="sidebar">{{template "icon" "menu"}}</button>
+  <a href="/notifications/index.html" class="icon-button mobile-notifications" data-notifications-link aria-label="Notifications">{{template "icon" "bell"}}<span data-notification-count class="notification-count" aria-hidden="true" hidden></span></a>
 </header>
 {{end}}

@@ -139,6 +139,9 @@ label {
 .icon-menu {
   --icon-url: url("/svgs/menu.svg");
 }
+.icon-bell {
+  --icon-url: url("/svgs/bell.svg");
+}
 .icon-user {
   --icon-url: url("/svgs/user.svg");
 }

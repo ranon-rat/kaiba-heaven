@@ -1,0 +1,61 @@
+.notification-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  padding: 1px 5px;
+  margin-left: auto;
+  background: var(--red);
+  color: #10090b;
+  font-size: .65rem;
+  font-weight: 700;
+}
+.has-notifications .icon-bell {
+  --icon-url: url("/svgs/bell-ring.svg");
+}
+.mobile-notifications {
+  position: relative;
+  margin-left: auto;
+}
+.mobile-notifications .notification-count {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+}
+.notification-list {
+  display: grid;
+  gap: 12px;
+}
+.notification-row {
+  display: block;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--line);
+  background: #121215ed;
+  overflow-wrap: anywhere;
+}
+.notification-row[data-seen="false"] {
+  border-left-color: var(--red);
+}
+a.notification-row:hover {
+  border-color: #85414a;
+}
+.notification-message {
+  margin-bottom: 12px;
+}
+.notification-row[data-seen="true"] .notification-message {
+  color: var(--muted);
+}
+.notification-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+}
+.notification-filter {
+  margin-top: 18px;
+  max-width: 240px;
+}
+#notifications-status:not([hidden]) {
+  margin-top: 20px;
+}

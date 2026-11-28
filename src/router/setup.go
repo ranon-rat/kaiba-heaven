@@ -37,15 +37,16 @@ func newApp(repos *domain.Repositories) *fiber.App {
 		UnescapePath: true,
 	})
 	middlewares.Setup(repos)
+
+	app.Get("/*", frontendFiles(consts.DirStatic))
 	app.Use(limiter.New(limiter.Config{
-		Max:          60, // global por IP
+		Max:          120, // global por IP
 		Expiration:   time.Minute,
 		KeyGenerator: func(c fiber.Ctx) string { return c.IP() },
 		LimitReached: func(c fiber.Ctx) error {
 			return c.Status(fiber.StatusTooManyRequests).JSON(fiber.Map{"message": "too many requests"})
 		},
 	}))
-	app.Get("/*", frontendFiles(consts.DirStatic))
 	app.Get(download.MusicUrlRoot+"*", middlewares.SignedUser(),
 		static.New(
 			path.Join(consts.DirRoot, download.MusicUrlRoot),

@@ -47,7 +47,7 @@ ZEROS_FORGOT_PASSWORD=5
 
 Set `DEFAULT_PASSWORD` and `SIGNATURE` before starting the server. `DEFAULT_PASSWORD` sets the password for the first generated admin account; changing it later does not reset an existing account.
 
-The current loader reads `.env` before `.env.local` and stops if `.env` is missing. Create an empty `.env` if you do not use that file. Values already set in the process environment take priority; values from `.env` also take priority over `.env.local`.
+The loader reads `.env` and `.env.local` separately, so either file can be used on its own. Values already set in the process environment take priority; values from `.env` also take priority over `.env.local`. Restart the server after changing configuration, and rebuild the binary after changing Go code.
 
 `DIR_DB` contains `database.db`. Audio and downloaded thumbnails are stored together in `DIR_ROOT/music/`; other uploaded images are stored in `DIR_ROOT/uploads/`. Relative paths resolve from the directory where you start the server.
 
@@ -58,7 +58,6 @@ Higher proof-of-work values require more computation and can make authentication
 Run these commands from the repository root after creating your configuration:
 
 ```sh
-touch .env
 make build-web
 make make-server
 ./bin/server

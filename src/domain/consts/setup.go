@@ -46,7 +46,8 @@ func ShowErrorDetails() bool {
 }
 
 func init() {
-	godotenv.Load(".env", ".env.local")
+	_ = godotenv.Load(".env")
+	_ = godotenv.Load(".env.local")
 	environment := strings.ToLower(strings.TrimSpace(os.Getenv("APP_ENV")))
 	if environment == "" {
 		environment = strings.ToLower(strings.TrimSpace(os.Getenv("ENV")))

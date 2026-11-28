@@ -1,8 +1,9 @@
 package usersDB
 
 import (
+	"crypto/rand"
 	"fmt"
-	"math/rand"
+	"math/big"
 	"strings"
 
 	"github.com/ranon-rat/kaiba-heaven/src/domain/consts"
@@ -17,7 +18,11 @@ func (u *UserDB) InsertUser(newUser *users.NewUser) (int, error) {
 		return 0, err
 	}
 	newUser.HashedPassword = string(hashedpassword)
-	newUser.ValidNumber = rand.Int()
+	validNumber, err := rand.Int(rand.Reader, big.NewInt(1<<62))
+	if err != nil {
+		return 0, err
+	}
+	newUser.ValidNumber = int(validNumber.Int64())
 	query := `
 	INSERT INTO users (
 		role_id,
@@ -57,6 +62,13 @@ func (u *UserDB) InsertUser(newUser *users.NewUser) (int, error) {
 		return 0, err
 	}
 	return id, nil
+}
+
+// DeleteUser removes a user row. It is used to roll back a failed creation
+// after the user was inserted but before its images could be stored.
+func (u *UserDB) DeleteUser(id int) error {
+	_, err := u.DB.Exec(`DELETE FROM users WHERE id=?1`, id)
+	return err
 }
 
 var basicSelectColumns = `

@@ -3,6 +3,7 @@ package consts
 import (
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/joho/godotenv"
@@ -27,10 +28,32 @@ var (
 	ZerosLogin          = 4
 	ZerosPasswordChange = 4
 	ZerosForgotPassword = 5
+	// Environment controls whether internal error details are returned to
+	// clients. Default to production so a missing variable cannot leak debug
+	// information.
+	Environment = "production"
 )
+
+// ShowErrorDetails reports whether responses may include internal error text.
+// Enable it only in local/development/test environments (APP_ENV).
+func ShowErrorDetails() bool {
+	switch Environment {
+	case "development", "dev", "local", "test":
+		return true
+	default:
+		return false
+	}
+}
 
 func init() {
 	godotenv.Load(".env", ".env.local")
+	environment := strings.ToLower(strings.TrimSpace(os.Getenv("APP_ENV")))
+	if environment == "" {
+		environment = strings.ToLower(strings.TrimSpace(os.Getenv("ENV")))
+	}
+	if environment != "" {
+		Environment = environment
+	}
 	dirDB := os.Getenv("DIR_DB")
 	if dirDB != "" {
 		DirDB = dirDB

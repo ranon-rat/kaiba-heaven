@@ -45,7 +45,10 @@ func GetProofOfWork(c fiber.Ctx) error {
 	// we generate a challenge
 	// i should set the min length for the problem
 	// this generates a JWT token which I can send
-	challengeStr := utils.GenerateRandStr(64, consts.Charset)
+	challengeStr, err := utils.GenerateRandStr(64, consts.Charset)
+	if err != nil {
+		return globalsH.ManageErrors(c, fiber.StatusInternalServerError, "could not generate challenge", err)
+	}
 	challenge := new(proof.Challenge)
 	tokenstr, err := jwt.NewWithClaims(jwt.SigningMethodHS256, proof.ChallengeJWT{
 		ExpiresAt:       jwt.NewNumericDate(time.Now().Add(15 * time.Minute)),
@@ -89,16 +92,16 @@ func PostProofOfWork(c fiber.Ctx) error {
 			"message": "something in the token looks bad",
 		})
 	}
-	// just to avoid any kind of weird behaviour, if someone has solved a problem already he is going to be using it to generate new tokens
-	// in itself we are going to save in the memory when a problem has been used and as a result of that it will not be able to be used again
-	//
-	if scRepo.Exists(challengeJWT.ID.String()) {
+	// Reserve the challenge atomically. This must happen before verifying the
+	// nonce so two concurrent submissions cannot both mint a token. The entry
+	// lives longer than the challenge JWT, so it cannot be solved again after
+	// the cache entry expires.
+	if !scRepo.Add(challengeJWT.ID.String()) {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
 			"message": "problem has been solved previously",
 		})
 	}
 
-	defer scRepo.Add(challengeJWT.ID.String())
 	if !proof.VerifyNonce(challengeJWT.ChallengeString, solution.Nonce, challengeJWT.MinZeros) {
 		return globalsH.ManageErrors(c, fiber.StatusBadRequest, "you want more zeros", err)
 	}

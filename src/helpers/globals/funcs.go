@@ -1,7 +1,10 @@
 package globalsH
 
 import (
+	"log"
+
 	"github.com/gofiber/fiber/v3"
+	"github.com/ranon-rat/kaiba-heaven/src/domain/consts"
 	"github.com/ranon-rat/kaiba-heaven/src/domain/users"
 )
 
@@ -20,27 +23,32 @@ func GetUser(ctx fiber.Ctx) (*users.BasicUserInfo, bool) {
 	}
 	return &acc.BasicUserInfo, true
 }
+
+// ManageErrors centralizes error responses. The internal error is always
+// logged server-side, but it is only exposed in the response when the
+// environment explicitly allows it (development/local/test).
 func ManageErrors(c fiber.Ctx, status int, message string, err error) error {
-	// since i am sending this based on this format i could
-	// probably add a grapper
-	// so it can add more details
-	// like in this case it should be like
-	// status
-	// it should have details
-	// it should have a sanitized error message which would depend if "not found"
-	// maybe i could adapt this for something else? for now its fine
-	details := ""
 	if err != nil {
-		details = err.Error()
+		log.Printf("http error: status=%d method=%s path=%s message=%q err=%v",
+			status, c.Method(), c.Path(), message, err)
 	}
-	return c.Status(status).JSON(fiber.Map{
+
+	body := fiber.Map{
 		"message": message,
-		"details": details,
-	})
+	}
+	if err != nil && consts.ShowErrorDetails() {
+		body["details"] = err.Error()
+	}
+	return c.Status(status).JSON(body)
 }
+
+// ParsingError returns a stable public message. Validation/internal details
+// remain in the server log and, in development, in "details".
 func ParsingError(c fiber.Ctx, err error) error {
-	return ManageErrors(c, fiber.StatusBadRequest, err.Error(), err)
+	return ManageErrors(c, fiber.StatusBadRequest, "invalid request", err)
 }
+
+// ErrorDB hides database and driver details from the client.
 func ErrorDB(c fiber.Ctx, err error) error {
-	return ManageErrors(c, fiber.StatusInternalServerError, "db error", err)
+	return ManageErrors(c, fiber.StatusInternalServerError, "internal server error", err)
 }

@@ -2,8 +2,10 @@ package router
 
 import (
 	"path"
+	"time"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/gofiber/fiber/v3/middleware/limiter"
 	"github.com/gofiber/fiber/v3/middleware/static"
 	catkeysC "github.com/ranon-rat/kaiba-heaven/src/controllers/catkeys"
 	musicC "github.com/ranon-rat/kaiba-heaven/src/controllers/music"
@@ -35,6 +37,14 @@ func newApp(repos *domain.Repositories) *fiber.App {
 		UnescapePath: true,
 	})
 	middlewares.Setup(repos)
+	app.Use(limiter.New(limiter.Config{
+		Max:          60, // global por IP
+		Expiration:   time.Minute,
+		KeyGenerator: func(c fiber.Ctx) string { return c.IP() },
+		LimitReached: func(c fiber.Ctx) error {
+			return c.Status(fiber.StatusTooManyRequests).JSON(fiber.Map{"message": "too many requests"})
+		},
+	}))
 	app.Get("/*", frontendFiles(consts.DirStatic))
 	app.Get(download.MusicUrlRoot+"*", middlewares.SignedUser(),
 		static.New(

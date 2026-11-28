@@ -1,6 +1,7 @@
 package musicC
 
 import (
+	"errors"
 	"strconv"
 
 	"github.com/gofiber/fiber/v3"
@@ -21,6 +22,9 @@ func PostNewMusic(c fiber.Ctx) error {
 	user, _ := globalsH.GetUser(c)
 	title, music, thumbnail, err := download.Download(posts.OriginalURL, posts.Title)
 	if err != nil {
+		if errors.Is(err, download.ErrInvalidSource) {
+			return globalsH.ManageErrors(c, fiber.StatusBadRequest, "invalid source url", nil)
+		}
 		return globalsH.ManageErrors(c, fiber.StatusInternalServerError, "yt-dlp error", err)
 	}
 	posts.Title = title
@@ -29,6 +33,8 @@ func PostNewMusic(c fiber.Ctx) error {
 	posts.CreatedBy = &user.ID
 	musicID, err := mDB.NewMusic(&posts)
 	if err != nil {
+		// Do not leave downloaded files behind when the database insert fails.
+		_ = download.DeleteFiles(posts.MusicURL, posts.ThumbnailURL)
 		return globalsH.ErrorDB(c, err)
 	}
 

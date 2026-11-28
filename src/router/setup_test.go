@@ -26,6 +26,7 @@ import (
 	"github.com/ranon-rat/kaiba-heaven/src/domain"
 	"github.com/ranon-rat/kaiba-heaven/src/domain/consts"
 	"github.com/ranon-rat/kaiba-heaven/src/domain/music"
+	"github.com/ranon-rat/kaiba-heaven/src/domain/proof"
 	"github.com/ranon-rat/kaiba-heaven/src/domain/users"
 )
 
@@ -46,6 +47,7 @@ func TestRoutesAndSQLite(t *testing.T) {
 	r := &domain.Repositories{UsersDB: usersDB.NewUserDB(db), PasswordResetDB: passwordResetDB.NewPasswordResetRepo(db), CatKeyDB: catkeyDB.NewCatKeyDB(db), MusicDB: musicDB.NewMusicDB(db), PlaylistDB: playlistDB.NewPlaylistDB(db), PostsDB: postsDB.NewPostDB(db)}
 	r.UsersCache = cache.NewUserCache(r)
 	r.BannedSessions = cache.NewBannedSession(r)
+	r.UsedProofOfWork = cache.NewUsedProofOfWork()
 	r.CatKeyCache, err = cache.NewCatKeyCache(r)
 	if err != nil {
 		t.Fatal(err)
@@ -61,6 +63,14 @@ func TestRoutesAndSQLite(t *testing.T) {
 		req.Header.Set("Content-Type", "application/json")
 		if token != "" {
 			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		switch {
+		case method == "POST" && target == "/public/login":
+			req.Header.Set(consts.HeaderPoW, "Bearer "+testProofToken(t, proof.Login))
+		case method == "POST" && target == "/public/password-reset":
+			req.Header.Set(consts.HeaderPoW, "Bearer "+testProofToken(t, proof.PasswordChangeRequest))
+		case method == "PUT" && target == "/users/password-change":
+			req.Header.Set(consts.HeaderPoW, "Bearer "+testProofToken(t, proof.ChangePassword))
 		}
 		res, err := app.Test(req, fiber.TestConfig{Timeout: 0})
 		if err != nil {

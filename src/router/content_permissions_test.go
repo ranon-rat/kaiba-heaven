@@ -21,6 +21,7 @@ import (
 	"github.com/ranon-rat/kaiba-heaven/src/domain/consts"
 	"github.com/ranon-rat/kaiba-heaven/src/domain/music"
 	"github.com/ranon-rat/kaiba-heaven/src/domain/posts"
+	"github.com/ranon-rat/kaiba-heaven/src/domain/proof"
 	"github.com/ranon-rat/kaiba-heaven/src/domain/roles"
 	"github.com/ranon-rat/kaiba-heaven/src/domain/users"
 )
@@ -43,6 +44,7 @@ func TestContentUpdateAndDeletePermissions(t *testing.T) {
 	}
 	repos.UsersCache = cache.NewUserCache(repos)
 	repos.BannedSessions = cache.NewBannedSession(repos)
+	repos.UsedProofOfWork = cache.NewUsedProofOfWork()
 	repos.CatKeyCache, err = cache.NewCatKeyCache(repos)
 	if err != nil {
 		t.Fatal(err)
@@ -71,6 +73,9 @@ func TestContentUpdateAndDeletePermissions(t *testing.T) {
 		req.Header.Set("Content-Type", "application/json")
 		if token != "" {
 			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		if method == "POST" && target == "/public/login" {
+			req.Header.Set(consts.HeaderPoW, "Bearer "+testProofToken(t, proof.Login))
 		}
 		res, err := app.Test(req)
 		if err != nil {

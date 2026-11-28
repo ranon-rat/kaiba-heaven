@@ -23,18 +23,18 @@ func ProofOfWork(intention proof.Intention) fiber.Handler {
 				"message": "token is not valid",
 			})
 		}
-		if _, exists := usedProofOfWorks.Get(info.ID.String()); exists {
-			return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
-				"message": "token is not valid",
-			})
-		}
-
 		if intention != info.Intention {
 			return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
 				"message": "token is not valid",
 			})
 		}
-		usedProofOfWorks.Add(info.ID.String(), info.Intention)
+		// Reserve the token atomically. A plain Get followed by Add would let
+		// two concurrent requests use the same token.
+		if !usedProofOfWorks.Add(info.ID.String(), info.Intention) {
+			return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
+				"message": "token is not valid",
+			})
+		}
 		return c.Next()
 	}
 }

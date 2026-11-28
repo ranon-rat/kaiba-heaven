@@ -3,6 +3,7 @@ package users
 type RepoDB interface {
 	// you have to upload the images dude
 	InsertUser(newUser *NewUser) (int, error)
+	DeleteUser(id int) error
 	GetUserByID(id int) (*User, error)
 	GetUserBasicInfo(id int) (*BasicUserInfo, error)
 	// obviamente deberia de ser en base a un offset

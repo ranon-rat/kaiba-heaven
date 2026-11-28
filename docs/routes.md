@@ -10,7 +10,7 @@ Roles: `1` = superadmin, `2` = admin, `3` = normal. The superadmin passes the ro
 
 Request bodies use JSON with `Content-Type: application/json`. Routes that accept images also support `multipart/form-data`. Send search parameters and identifiers shown as `?id` in the URL. Searches return up to 18 items per page; `page=1` is the first page. The default sort order is descending.
 
-Successful operations return `200`. Creation routes return `{"id":123}`; other writes usually return `{"message":"done"}`. Reads return an object or a list, except where noted below. Controller errors use `{"message":"...","details":"..."}`. Authentication errors may include only `message`.
+Successful operations return `200`. Creation routes return `{"id":123}`; other writes usually return `{"message":"done"}`. Reads return an object or a list, except where noted below. Controller errors use `{"message":"..."}`; the internal `details` field is included only when `APP_ENV` is `development`, `local`, or `test`. Authentication errors may include only `message`.
 
 The current code returns `400` for parsing or validation errors, `401` for session failures and some permission denials, `403` for other permission denials, and `500` for database errors. A missing record can also produce `500`; there is no general mapping to `404`.
 

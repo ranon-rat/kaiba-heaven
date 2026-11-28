@@ -23,6 +23,12 @@ func (c *LocalCache[T]) Get(key string) (T, bool) {
 func (c *LocalCache[T]) Set(key string, value T, duration time.Duration) {
 	c.cache.Set(key, value, duration)
 }
+
+// SetIfAbsent stores value only when key is not present. It is atomic with
+// respect to other SetIfAbsent callers.
+func (c *LocalCache[T]) SetIfAbsent(key string, value T, duration time.Duration) bool {
+	return c.cache.Add(key, value, duration) == nil
+}
 func (c *LocalCache[T]) Delete(key string) {
 	c.cache.Delete(key)
 }

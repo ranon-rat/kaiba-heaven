@@ -62,14 +62,20 @@ func PostPlaylist(c fiber.Ctx) error {
 		return globalsH.ParsingError(c, err)
 	}
 	currentUser, _ := globalsH.GetUser(c)
+	// These fields are managed by the server. Never accept them from the client.
 	newPlaylist.CreatedBy = &currentUser.ID
-	thumbnailURLs, err := local.Save(c, newPlaylist.ThumbnailUploads)
+	newPlaylist.UpdatedBy = nil
+	newPlaylist.ThumbnailURL = ""
+	newPlaylist.BackgroundURL = ""
+
+	ownerID := currentUser.ID
+	thumbnailURLs, err := local.SaveFor(c, ownerID, newPlaylist.ThumbnailUploads)
 	if err != nil {
 		return globalsH.ManageErrors(c, fiber.StatusInternalServerError, "something weird with the local storage", err)
 	}
-	backgroundURLs, err := local.Save(c, newPlaylist.BackgroundUploads)
+	backgroundURLs, err := local.SaveFor(c, ownerID, newPlaylist.BackgroundUploads)
 	if err != nil {
-		local.DeleteURLs(thumbnailURLs)
+		_ = local.DeleteURLsFor(ownerID, thumbnailURLs)
 		return globalsH.ManageErrors(c, fiber.StatusInternalServerError, "something weird with the local storage", err)
 	}
 	if len(backgroundURLs) > 0 {
@@ -80,7 +86,7 @@ func PostPlaylist(c fiber.Ctx) error {
 	}
 	id, err := plDB.NewPlaylist(&newPlaylist)
 	if err != nil {
-		local.DeleteURLs(append(backgroundURLs, thumbnailURLs...))
+		_ = local.DeleteURLsFor(ownerID, append(backgroundURLs, thumbnailURLs...))
 		return globalsH.ErrorDB(c, err)
 	}
 
@@ -115,6 +121,10 @@ func PutPlaylist(c fiber.Ctx) error {
 	if err != nil {
 		return globalsH.ManageErrors(c, fiber.StatusInternalServerError, "something weird with the local storage", err)
 	}
+	ownerID := currentUser.ID
+	if currentPlaylist.CreatedBy != nil {
+		ownerID = *currentPlaylist.CreatedBy
+	}
 	var ownerPlaylist *users.BasicUserInfo
 	if currentPlaylist.CreatedBy != nil {
 		ownerPlaylist, err = uDB.GetUserBasicInfo(*currentPlaylist.CreatedBy)
@@ -145,13 +155,13 @@ func PutPlaylist(c fiber.Ctx) error {
 		fallthrough
 	case roles.RoleSuperAdmin:
 
-		thumbnailURLs, err := local.Save(c, updatePlaylist.ThumbnailUploads)
+		thumbnailURLs, err := local.SaveFor(c, ownerID, updatePlaylist.ThumbnailUploads)
 		if err != nil {
 			return globalsH.ManageErrors(c, fiber.StatusInternalServerError, "something weird with the local storage", err)
 		}
-		backgroundURLs, err := local.Save(c, updatePlaylist.BackgroundUploads)
+		backgroundURLs, err := local.SaveFor(c, ownerID, updatePlaylist.BackgroundUploads)
 		if err != nil {
-			local.DeleteURLs(thumbnailURLs)
+			_ = local.DeleteURLsFor(ownerID, thumbnailURLs)
 			return globalsH.ManageErrors(c, fiber.StatusInternalServerError, "something weird with the local storage", err)
 		}
 		updatePlaylist.BackgroundURL = currentPlaylist.BackgroundURL
@@ -163,7 +173,7 @@ func PutPlaylist(c fiber.Ctx) error {
 			updatePlaylist.ThumbnailURL = thumbnailURLs[0]
 		}
 		if err := plDB.UpdatePlaylist(&updatePlaylist); err != nil {
-			local.DeleteURLs(append(backgroundURLs, thumbnailURLs...))
+			_ = local.DeleteURLsFor(ownerID, append(backgroundURLs, thumbnailURLs...))
 			return globalsH.ErrorDB(c, err)
 		}
 		var oldURLs []string
@@ -173,7 +183,7 @@ func PutPlaylist(c fiber.Ctx) error {
 		if len(thumbnailURLs) > 0 {
 			oldURLs = append(oldURLs, currentPlaylist.ThumbnailURL)
 		}
-		if err := local.DeleteURLs(oldURLs); err != nil {
+		if err := local.DeleteURLsFor(ownerID, oldURLs); err != nil {
 			return globalsH.ManageErrors(c, fiber.StatusInternalServerError, "something weird occured", err)
 
 		}

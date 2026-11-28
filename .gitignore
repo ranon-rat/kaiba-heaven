@@ -14,3 +14,4 @@ static/examples/components.html
 *.mjs
 *.db
 *.mjs
+/vulnerabilities

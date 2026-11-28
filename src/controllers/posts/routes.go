@@ -20,7 +20,7 @@ func NewPost(c fiber.Ctx) error {
 		return globalsH.ParsingError(c, err)
 	}
 	currentUser, _ := globalsH.GetUser(c)
-	thumbnailURLs, err := local.Save(c, newPost.ThumbnailUploads)
+	thumbnailURLs, err := local.SaveFor(c, currentUser.ID, newPost.ThumbnailUploads)
 	if err != nil {
 		return globalsH.ManageErrors(c, fiber.StatusInternalServerError, "there was something weird", err)
 	}
@@ -34,8 +34,7 @@ func NewPost(c fiber.Ctx) error {
 	id, err := pDB.NewPost(&newPost)
 	if err != nil {
 		if thumbnailURL != nil {
-			local.DeleteURLs([]string{*thumbnailURL})
-
+			_ = local.DeleteURLsFor(currentUser.ID, []string{*thumbnailURL})
 		}
 		return globalsH.ErrorDB(c, err)
 	}
@@ -67,6 +66,10 @@ func UpdatePost(c fiber.Ctx) error {
 	originalPost, err := pDB.GetPostByID(updatePost.ID)
 	if err != nil {
 		return globalsH.ErrorDB(c, err)
+	}
+	ownerID := currentUser.ID
+	if originalPost.CreatedBy != nil {
+		ownerID = *originalPost.CreatedBy
 	}
 	var otherUser *users.BasicUserInfo
 	if originalPost.CreatedBy != nil {
@@ -101,7 +104,7 @@ func UpdatePost(c fiber.Ctx) error {
 	allGood:
 		fallthrough
 	case roles.RoleSuperAdmin:
-		thumbnailURLs, err := local.Save(c, updatePost.ThumbnailUploads)
+		thumbnailURLs, err := local.SaveFor(c, ownerID, updatePost.ThumbnailUploads)
 		if err != nil {
 			return globalsH.ManageErrors(c, fiber.StatusInternalServerError, "there was something weird", err)
 		}
@@ -117,8 +120,7 @@ func UpdatePost(c fiber.Ctx) error {
 		err = pDB.UpdatePost(&updatePost)
 		if err != nil {
 			if thumbnailURL != nil {
-				local.DeleteURLs([]string{*thumbnailURL})
-
+				_ = local.DeleteURLsFor(ownerID, []string{*thumbnailURL})
 			}
 			return globalsH.ErrorDB(c, err)
 		}
@@ -158,6 +160,10 @@ func DeletePost(c fiber.Ctx) error {
 	if err != nil {
 		return globalsH.ErrorDB(c, err)
 	}
+	ownerID := currentUser.ID
+	if originalPost.CreatedBy != nil {
+		ownerID = *originalPost.CreatedBy
+	}
 	var otherUser *users.User
 	if originalPost.CreatedBy != nil {
 		otherUser, err = uDB.GetUserByID(*originalPost.CreatedBy)
@@ -193,7 +199,7 @@ func DeletePost(c fiber.Ctx) error {
 			return globalsH.ErrorDB(c, err)
 		}
 		if originalPost.ThumbnailURL != nil {
-			if err = local.DeleteURLs([]string{*originalPost.ThumbnailURL}); err != nil {
+			if err = local.DeleteURLsFor(ownerID, []string{*originalPost.ThumbnailURL}); err != nil {
 				return globalsH.ManageErrors(c, fiber.StatusUnauthorized, "internal server error?", err)
 			}
 		}

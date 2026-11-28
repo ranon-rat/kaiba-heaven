@@ -25,9 +25,7 @@ func ValidatePasswordReset(c fiber.Ctx) error {
 	}
 	passwordReset, err := prDB.GetPasswordResetByID(id)
 	if err != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
-			"message": err.Error(),
-		})
+		return globalsH.ErrorDB(c, err)
 	}
 	userLocal, _ := globalsH.GetUser(c)
 	if userLocal.ID == passwordReset.UserID {

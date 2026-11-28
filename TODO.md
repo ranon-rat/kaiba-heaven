@@ -16,3 +16,10 @@
 - [*] Password request
   - [*] db
   - [*] routes
+
+- add encrypted mlkem private key in backend
+- add public mlkem public key in backend
+- save cipherkeys for the encrypted communications between users
+- encrypt the private keys using the password setup in the browser
+- when changing the password or requesting a password change request it should also add the new public and private key
+- add a public channel in which everyone can just chat with each other

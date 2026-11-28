@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS users (
     disabled_description VARCHAR(255) DEFAULT NULL,
     disabled_by INTEGER,
     last_login TIMESTAMP DEFAULT NULL,
+    
     FOREIGN KEY (role_id) REFERENCES roles(id) ON DELETE CASCADE,
     FOREIGN KEY (added_by) REFERENCES users(id) ON DELETE SET NULL,
     FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL,
@@ -198,7 +199,6 @@ CREATE TABLE IF NOT EXISTS notifications(
     Seen BOOLEAN NOT NULL DEFAULT FALSE,
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
-
 /*
 -- just a log to have
 -- only last 10 days, only for superadmins and admins

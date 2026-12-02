@@ -2,6 +2,7 @@ package domain
 
 import (
 	"github.com/ranon-rat/kaiba-heaven/src/domain/catkey"
+	"github.com/ranon-rat/kaiba-heaven/src/domain/channels"
 	"github.com/ranon-rat/kaiba-heaven/src/domain/music"
 	"github.com/ranon-rat/kaiba-heaven/src/domain/notifications"
 	"github.com/ranon-rat/kaiba-heaven/src/domain/passwordReset"
@@ -24,4 +25,5 @@ type Repositories struct {
 	SolvedChallenges proof.SolvedChallengesRepo
 	UsedProofOfWork  proof.UsedProofOfWork
 	Notifications    notifications.RepoDB
+	ChannelsDB       channels.RepoDB
 }

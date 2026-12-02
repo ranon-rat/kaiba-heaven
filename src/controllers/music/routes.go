@@ -2,12 +2,15 @@ package musicC
 
 import (
 	"errors"
+	"fmt"
+	"log"
 	"strconv"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/ranon-rat/kaiba-heaven/src/domain/music"
 	globalsH "github.com/ranon-rat/kaiba-heaven/src/helpers/globals"
 	"github.com/ranon-rat/kaiba-heaven/src/services/download"
+	"github.com/ranon-rat/kaiba-heaven/src/services/notifier"
 )
 
 // [POST] /music/new
@@ -37,7 +40,13 @@ func PostNewMusic(c fiber.Ctx) error {
 		_ = download.DeleteFiles(posts.MusicURL, posts.ThumbnailURL)
 		return globalsH.ErrorDB(c, err)
 	}
+	redirectTo := fmt.Sprintf("/music/comments.html?id=%d#discussion", musicID)
+	if err := notifier.NotifyIfMention(user.ID,
+		posts.Description,
+		redirectTo); err != nil {
+		log.Printf("failed to create music comment notification: %v", err)
 
+	}
 	categories, err := catkeyCache.SetKeys(false, posts.Categories)
 	if err != nil {
 		return globalsH.ErrorDB(c, err)

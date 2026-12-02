@@ -1,6 +1,7 @@
 package users
 
 import (
+	"regexp"
 	"time"
 	"uuid"
 
@@ -22,4 +23,14 @@ type BannedSession struct {
 type GetHashedPasswordResponse struct {
 	BasicUserInfo
 	HashedPassword string `db:"hashed_password"`
+}
+
+var AllowedUsernameRegexStr = `[\w\.\d_]+`
+var AllowedUsernameRegex = regexp.MustCompile(AllowedUsernameRegexStr)
+
+func AllowedUsername(username string) bool {
+	if username == "everyone" {
+		return false
+	}
+	return AllowedUsernameRegex.MatchString(username)
 }

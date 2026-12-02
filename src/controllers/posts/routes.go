@@ -1,6 +1,8 @@
 package postsC
 
 import (
+	"fmt"
+	"log"
 	"strconv"
 
 	"github.com/gofiber/fiber/v3"
@@ -8,6 +10,7 @@ import (
 	"github.com/ranon-rat/kaiba-heaven/src/domain/roles"
 	"github.com/ranon-rat/kaiba-heaven/src/domain/users"
 	globalsH "github.com/ranon-rat/kaiba-heaven/src/helpers/globals"
+	"github.com/ranon-rat/kaiba-heaven/src/services/notifier"
 )
 
 // [POST] /posts/new
@@ -20,7 +23,7 @@ func NewPost(c fiber.Ctx) error {
 		return globalsH.ParsingError(c, err)
 	}
 	currentUser, _ := globalsH.GetUser(c)
-	thumbnailURLs, err := local.SaveFor(c, currentUser.ID, newPost.ThumbnailUploads)
+	thumbnailURLs, err := local.Save(c, newPost.ThumbnailUploads)
 	if err != nil {
 		return globalsH.ManageErrors(c, fiber.StatusInternalServerError, "there was something weird", err)
 	}
@@ -34,7 +37,7 @@ func NewPost(c fiber.Ctx) error {
 	id, err := pDB.NewPost(&newPost)
 	if err != nil {
 		if thumbnailURL != nil {
-			_ = local.DeleteURLsFor(currentUser.ID, []string{*thumbnailURL})
+			_ = local.DeleteURLs([]string{*thumbnailURL})
 		}
 		return globalsH.ErrorDB(c, err)
 	}
@@ -49,6 +52,10 @@ func NewPost(c fiber.Ctx) error {
 	}
 	if err := pDB.SaveCatKeys(id, append(categories, keywords...)); err != nil {
 		return globalsH.ErrorDB(c, err)
+	}
+	redirectTo := fmt.Sprintf("/posts/individual.html?id=%d#discussion", id)
+	if err := notifier.NotifyIfMention(currentUser.ID, newPost.Content, redirectTo); err != nil {
+		log.Printf("failed to create post comment notification: %v", err)
 	}
 	return c.JSON(fiber.Map{"id": id})
 }
@@ -66,10 +73,6 @@ func UpdatePost(c fiber.Ctx) error {
 	originalPost, err := pDB.GetPostByID(updatePost.ID)
 	if err != nil {
 		return globalsH.ErrorDB(c, err)
-	}
-	ownerID := currentUser.ID
-	if originalPost.CreatedBy != nil {
-		ownerID = *originalPost.CreatedBy
 	}
 	var otherUser *users.BasicUserInfo
 	if originalPost.CreatedBy != nil {
@@ -104,7 +107,7 @@ func UpdatePost(c fiber.Ctx) error {
 	allGood:
 		fallthrough
 	case roles.RoleSuperAdmin:
-		thumbnailURLs, err := local.SaveFor(c, ownerID, updatePost.ThumbnailUploads)
+		thumbnailURLs, err := local.Save(c, updatePost.ThumbnailUploads)
 		if err != nil {
 			return globalsH.ManageErrors(c, fiber.StatusInternalServerError, "there was something weird", err)
 		}
@@ -120,9 +123,12 @@ func UpdatePost(c fiber.Ctx) error {
 		err = pDB.UpdatePost(&updatePost)
 		if err != nil {
 			if thumbnailURL != nil {
-				_ = local.DeleteURLsFor(ownerID, []string{*thumbnailURL})
+				_ = local.DeleteURLs([]string{*thumbnailURL})
 			}
 			return globalsH.ErrorDB(c, err)
+		}
+		if thumbnailURL != nil && originalPost.ThumbnailURL != nil {
+			_ = local.DeleteURLs([]string{*originalPost.ThumbnailURL})
 		}
 		if err := pDB.DeleteCatKeysByPostID(updatePost.ID); err != nil {
 			return globalsH.ErrorDB(c, err)
@@ -160,10 +166,6 @@ func DeletePost(c fiber.Ctx) error {
 	if err != nil {
 		return globalsH.ErrorDB(c, err)
 	}
-	ownerID := currentUser.ID
-	if originalPost.CreatedBy != nil {
-		ownerID = *originalPost.CreatedBy
-	}
 	var otherUser *users.User
 	if originalPost.CreatedBy != nil {
 		otherUser, err = uDB.GetUserByID(*originalPost.CreatedBy)
@@ -199,7 +201,7 @@ func DeletePost(c fiber.Ctx) error {
 			return globalsH.ErrorDB(c, err)
 		}
 		if originalPost.ThumbnailURL != nil {
-			if err = local.DeleteURLsFor(ownerID, []string{*originalPost.ThumbnailURL}); err != nil {
+			if err = local.DeleteURLs([]string{*originalPost.ThumbnailURL}); err != nil {
 				return globalsH.ManageErrors(c, fiber.StatusUnauthorized, "internal server error?", err)
 			}
 		}

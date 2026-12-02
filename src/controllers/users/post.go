@@ -18,6 +18,9 @@ func PostUser(c fiber.Ctx) error {
 	if err := validate.Struct(newUser); err != nil {
 		return globalsH.ParsingError(c, err)
 	}
+	if !users.AllowedUsername(newUser.Username) {
+		return globalsH.ManageErrors(c, 400, "non valid username", nil)
+	}
 	// These fields are managed by the server. Never accept them from the client.
 	newUser.AddedBy = &requestingUser.ID
 	newUser.UpdatedBy = nil
@@ -32,48 +35,28 @@ func PostUser(c fiber.Ctx) error {
 		}
 		fallthrough
 	case roles.RoleSuperAdmin:
+		bannerURLs, err := local.Save(c, newUser.ProfileBannerUploads)
+		if err != nil {
+			return globalsH.ManageErrors(c,
+				fiber.StatusInternalServerError, "internal server error", err)
+		}
+		pfps, err := local.Save(c, newUser.ProfilePictureUploads)
+		if err != nil {
+			_ = local.DeleteURLs(bannerURLs)
+			return globalsH.ManageErrors(c,
+				fiber.StatusInternalServerError, "internal server error", err)
+		}
+		if len(bannerURLs) > 0 {
+			newUser.ProfileBannerURL = &bannerURLs[0]
+		}
+		if len(pfps) > 0 {
+			newUser.ProfilePictureURL = &pfps[0]
+		}
 		id, err := uDB.InsertUser(&newUser)
 		if err != nil {
+			_ = local.DeleteURLs(append(bannerURLs, pfps...))
 			return globalsH.ManageErrors(c,
 				fiber.StatusInternalServerError, "internal server error", err)
-		}
-
-		// Uploads belong to the newly created user, not to the admin who
-		// created the account.
-		bannerURLs, err := local.SaveFor(c, id, newUser.ProfileBannerUploads)
-		if err != nil {
-			_ = local.DeleteURLsFor(id, bannerURLs)
-			_ = uDB.DeleteUser(id)
-			return globalsH.ManageErrors(c,
-				fiber.StatusInternalServerError, "internal server error", err)
-		}
-		pfps, err := local.SaveFor(c, id, newUser.ProfilePictureUploads)
-		if err != nil {
-			_ = local.DeleteURLsFor(id, bannerURLs)
-			_ = local.DeleteURLsFor(id, pfps)
-			_ = uDB.DeleteUser(id)
-			return globalsH.ManageErrors(c,
-				fiber.StatusInternalServerError, "internal server error", err)
-		}
-		if len(bannerURLs) > 0 || len(pfps) > 0 {
-			update := users.UpdateUser{
-				ID:                 id,
-				BasicImportantInfo: newUser.BasicImportantInfo,
-				Name:               newUser.Name,
-				UpdatedBy:          &requestingUser.ID}
-			if len(bannerURLs) > 0 {
-				update.ProfileBannerURL = &bannerURLs[0]
-			}
-			if len(pfps) > 0 {
-				update.ProfilePictureURL = &pfps[0]
-			}
-			if err := uDB.UpdateUser(&update); err != nil {
-				_ = local.DeleteURLsFor(id, bannerURLs)
-				_ = local.DeleteURLsFor(id, pfps)
-				_ = uDB.DeleteUser(id)
-				return globalsH.ManageErrors(c,
-					fiber.StatusInternalServerError, "internal server error", err)
-			}
 		}
 		return c.JSON(fiber.Map{
 			"id": id,
@@ -143,6 +126,9 @@ func PutUpdateUser(c fiber.Ctx) error {
 	if err := validate.Struct(updateUser); err != nil {
 		return globalsH.ParsingError(c, err)
 	}
+	if !users.AllowedUsername(updateUser.Username) {
+		return globalsH.ManageErrors(c, 400, "non valid username", nil)
+	}
 	requestingUser, _ := globalsH.GetUser(c)
 	userToChange, err := uDB.GetUserByID(updateUser.ID)
 	if err != nil {
@@ -171,17 +157,16 @@ func PutUpdateUser(c fiber.Ctx) error {
 			// you cannot change your own role
 			return badUser()
 		}
-		ownerID := userToChange.ID
-		bannerURLs, err := local.SaveFor(c, ownerID, updateUser.ProfileBannerUploads)
+		bannerURLs, err := local.Save(c, updateUser.ProfileBannerUploads)
 		if err != nil {
-			_ = local.DeleteURLsFor(ownerID, bannerURLs)
+			_ = local.DeleteURLs(bannerURLs)
 			return globalsH.ManageErrors(c,
 				fiber.StatusInternalServerError, "internal server error", err)
 		}
-		pfps, err := local.SaveFor(c, ownerID, updateUser.ProfilePictureUploads)
+		pfps, err := local.Save(c, updateUser.ProfilePictureUploads)
 		if err != nil {
-			_ = local.DeleteURLsFor(ownerID, bannerURLs)
-			_ = local.DeleteURLsFor(ownerID, pfps)
+			_ = local.DeleteURLs(bannerURLs)
+			_ = local.DeleteURLs(pfps)
 			return globalsH.ManageErrors(c,
 				fiber.StatusInternalServerError, "internal server error", err)
 		}
@@ -197,17 +182,17 @@ func PutUpdateUser(c fiber.Ctx) error {
 
 		err = uDB.UpdateUser(&updateUser)
 		if err != nil {
-			_ = local.DeleteURLsFor(ownerID, bannerURLs)
-			_ = local.DeleteURLsFor(ownerID, pfps)
+			_ = local.DeleteURLs(bannerURLs)
+			_ = local.DeleteURLs(pfps)
 			return globalsH.ManageErrors(c,
 				fiber.StatusInternalServerError, "internal server error", err)
 		}
 		uCache.Delete(updateUser.ID)
 		if len(bannerURLs) > 0 && userToChange.ProfileBannerURL != nil {
-			_ = local.DeleteURLsFor(ownerID, []string{*userToChange.ProfileBannerURL})
+			_ = local.DeleteURLs([]string{*userToChange.ProfileBannerURL})
 		}
 		if len(pfps) > 0 && userToChange.ProfilePictureURL != nil {
-			_ = local.DeleteURLsFor(ownerID, []string{*userToChange.ProfilePictureURL})
+			_ = local.DeleteURLs([]string{*userToChange.ProfilePictureURL})
 		}
 
 		return c.JSON(fiber.Map{
@@ -267,4 +252,22 @@ func PostDisableUser(c fiber.Ctx) error {
 			fiber.StatusBadRequest, "how the fuck did you got access to this?", nil)
 
 	}
+}
+
+// [PUT] /users/key-info
+func PutKeyInfo(c fiber.Ctx) error {
+	// this must be done towards itself
+	var updateKeyInfo users.KeyInfo
+	if err := c.Bind().Body(&updateKeyInfo); err != nil {
+		return globalsH.ParsingError(c, err)
+	}
+	currentUser, _ := globalsH.GetUser(c)
+	// this only works with itself
+	updateKeyInfo.ID = currentUser.ID
+	if err := uDB.UpdateKeys(&updateKeyInfo); err != nil {
+		return globalsH.ErrorDB(c, err)
+	}
+	return c.JSON(fiber.Map{
+		"message": "done",
+	})
 }

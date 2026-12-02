@@ -11,6 +11,7 @@ import (
 	"github.com/ranon-rat/kaiba-heaven/src/domain/roles"
 	"github.com/ranon-rat/kaiba-heaven/src/domain/users"
 	globalsH "github.com/ranon-rat/kaiba-heaven/src/helpers/globals"
+	"github.com/ranon-rat/kaiba-heaven/src/services/notifier"
 )
 
 // [POST] /posts/comments/new
@@ -32,14 +33,18 @@ func NewComment(c fiber.Ctx) error {
 	if err := pDB.NewComment(&newComment); err != nil {
 		return globalsH.ErrorDB(c, err)
 	}
+	redirectTo := fmt.Sprintf("/posts/individual.html?id=%d#discussion", newComment.PostID)
 	if post.CreatedBy != nil && *post.CreatedBy != currentUser.ID {
 		if err := nDB.NewNotification(&notifications.NewNotification{
 			UserID:     *post.CreatedBy,
 			Content:    fmt.Sprintf("@%s commented on your post: %s", currentUser.Username, post.Title),
-			RedirectTo: fmt.Sprintf("/posts/individual.html?id=%d#discussion", newComment.PostID),
+			RedirectTo: redirectTo,
 		}); err != nil {
 			log.Printf("failed to create post comment notification: %v", err)
 		}
+	}
+	if err := notifier.NotifyIfMention(currentUser.ID, newComment.Content, redirectTo); err != nil {
+		log.Printf("failed to create post comment notification: %v", err)
 	}
 	return c.JSON(fiber.Map{
 		"message": "done",

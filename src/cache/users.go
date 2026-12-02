@@ -11,8 +11,25 @@ import (
 )
 
 type UserCache struct {
-	uDB   users.RepoDB
-	cache *LocalCache[*users.BasicUserInfo]
+	uDB            users.RepoDB
+	cache          *LocalCache[*users.BasicUserInfo]
+	cacheUsernames *LocalCache[*users.BasicUserInfo]
+}
+
+// GetByUsername implements [users.UserCache].
+func (u *UserCache) GetByUsername(username string) (*users.BasicUserInfo, error) {
+	user, exist := u.cache.Get(username)
+	if exist {
+		return user, nil
+	}
+	info, err := u.uDB.GetUserBasicInfoByUsername(username)
+	if err != nil {
+		log.Println("there was an error in userCache")
+		return nil, err
+	}
+	u.cache.Set(strconv.Itoa(info.ID), info, consts.LastingSession)
+	u.cacheUsernames.Set(info.Username, info, consts.LastingSession)
+	return info, nil
 }
 
 // Delete implements [users.UserCache].
@@ -33,6 +50,7 @@ func (u *UserCache) GetByID(id int) (*users.BasicUserInfo, error) {
 		return nil, err
 	}
 	u.cache.Set(key, info, consts.LastingSession)
+	u.cacheUsernames.Set(info.Username, info, consts.LastingSession)
 	return info, nil
 }
 
@@ -44,7 +62,8 @@ func (u *UserCache) Set(user *users.BasicUserInfo) {
 
 func NewUserCache(repos *domain.Repositories) users.UserCache {
 	return &UserCache{
-		uDB:   repos.UsersDB,
-		cache: NewLocalCache[*users.BasicUserInfo](consts.LastingSession, time.Hour),
+		uDB:            repos.UsersDB,
+		cache:          NewLocalCache[*users.BasicUserInfo](consts.LastingSession, time.Hour),
+		cacheUsernames: NewLocalCache[*users.BasicUserInfo](consts.LastingSession, time.Hour),
 	}
 }

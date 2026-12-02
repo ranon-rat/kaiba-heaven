@@ -25,6 +25,11 @@ type Login struct {
 	Username string `json:"username"`
 }
 
+type LoginAnswer struct {
+	Token   string   `json:"token"`
+	KeyInfo *KeyInfo `json:"key_info"`
+}
+
 type PasswordChange struct {
 	UserID      int    `json:"user_id"`
 	NewPassword string `json:"new_password"`

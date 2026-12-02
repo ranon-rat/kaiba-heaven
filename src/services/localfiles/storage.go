@@ -2,14 +2,12 @@ package localfiles
 
 import (
 	"errors"
-	"fmt"
 	"io"
 	"mime/multipart"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 
 	"uuid"
@@ -20,15 +18,12 @@ import (
 
 const (
 	MaxFileSize    = 20 << 20
-	MaxUploadBytes = MaxFileSize
-	UploadsURLRoot = "/uploads/"
 	MaxFiles       = 4
+	MaxUploadBytes = MaxFileSize * MaxFiles
+	UploadsURLRoot = "/uploads/"
 )
 
-var (
-	ErrInvalidUpload = errors.New("unsupported file or upload limit exceeded")
-	ErrInvalidOwner  = errors.New("invalid upload owner")
-)
+var ErrInvalidUpload = errors.New("unsupported file or upload limit exceeded")
 
 type Service struct {
 	root string
@@ -36,16 +31,11 @@ type Service struct {
 
 // New creates the service using the directory configured in consts.
 func New() *Service {
-	return &Service{root: (consts.DirRoot)}
+	return &Service{root: consts.DirRoot}
 }
 
-// SaveFor stores up to four files for the given owner.
-// The owner is part of the filename, so a later delete can verify that the
-// caller is allowed to remove the file.
-func (s *Service) SaveFor(ctx fiber.Ctx, ownerID int, files []*multipart.FileHeader) ([]string, error) {
-	if ownerID <= 0 {
-		return nil, ErrInvalidOwner
-	}
+// Save stores up to four files with UUID v7 filenames.
+func (s *Service) Save(ctx fiber.Ctx, files []*multipart.FileHeader) ([]string, error) {
 	if len(files) > MaxFiles {
 		return nil, ErrInvalidUpload
 	}
@@ -58,7 +48,7 @@ func (s *Service) SaveFor(ctx fiber.Ctx, ownerID int, files []*multipart.FileHea
 
 	saved := make([]string, 0, len(files))
 	for _, header := range files {
-		file, err := s.saveOne(ctx, ownerID, header)
+		file, err := s.saveOne(ctx, header, false)
 		if err != nil {
 			// If an upload fails, remove the files already saved in this batch.
 			s.deleteFiles(saved)
@@ -69,20 +59,17 @@ func (s *Service) SaveFor(ctx fiber.Ctx, ownerID int, files []*multipart.FileHea
 	return saved, nil
 }
 
-// SaveImageFor stores a single image for a user profile.
-func (s *Service) SaveImageFor(ctx fiber.Ctx, ownerID int, header *multipart.FileHeader) (string, error) {
-	if ownerID <= 0 {
-		return "", ErrInvalidOwner
-	}
+// SaveImage stores a single upload with a UUID v7 filename.
+func (s *Service) SaveImage(ctx fiber.Ctx, header *multipart.FileHeader) (string, error) {
 	if err := os.MkdirAll(filepath.Join(s.root, UploadsURLRoot), 0o750); err != nil {
 		return "", err
 	}
-	file, err := s.saveOne(ctx, ownerID, header)
+	file, err := s.saveOne(ctx, header, false)
 	return file, err
 }
 
-// saveOne validates a file and stores it under a unique, owner-tagged name.
-func (s *Service) saveOne(ctx fiber.Ctx, ownerID int, header *multipart.FileHeader) (string, error) {
+// saveOne validates a file and stores it under a UUID v7 name.
+func (s *Service) saveOne(ctx fiber.Ctx, header *multipart.FileHeader, allowExtra bool) (string, error) {
 	if header == nil || header.Size < 1 || header.Size > MaxFileSize {
 		return "", ErrInvalidUpload
 	}
@@ -97,12 +84,12 @@ func (s *Service) saveOne(ctx fiber.Ctx, ownerID int, header *multipart.FileHead
 	if err != nil {
 		return "", err
 	}
-	extension, ok := allowedType(contentType)
+	extension, ok := allowedType(contentType, allowExtra)
 	if !ok {
 		return "", ErrInvalidUpload
 	}
 
-	filename := fmt.Sprintf("%d-%s%s", ownerID, uuid.NewV7().String(), extension)
+	filename := uuid.NewV7().String() + extension
 	path := filepath.Join(s.root, UploadsURLRoot, filename)
 	if err := ctx.SaveFile(header, path); err != nil {
 		_ = os.Remove(path)
@@ -122,16 +109,12 @@ func sniffContentType(source io.Reader) (string, error) {
 	return http.DetectContentType(sample), nil
 }
 
-// DeleteURLsFor removes files that belong to ownerID. Files created before
-// ownership tagging existed, or files owned by another user, are left alone.
-func (s *Service) DeleteURLsFor(ownerID int, fileURLs []string) error {
-	if ownerID <= 0 {
-		return nil
-	}
-	prefix := strconv.Itoa(ownerID) + "-"
+// DeleteURLs removes local uploads. Callers must check permissions and use
+// URLs from stored records or files they have just uploaded.
+func (s *Service) DeleteURLs(fileURLs []string) error {
 	for _, fileURL := range fileURLs {
 		filename, ok := s.uploadFilename(fileURL)
-		if !ok || !strings.HasPrefix(filename, prefix) {
+		if !ok {
 			continue
 		}
 		err := os.Remove(filepath.Join(s.root, UploadsURLRoot, filename))
@@ -169,8 +152,8 @@ func (s *Service) uploadFilename(fileURL string) (string, bool) {
 	return filename, true
 }
 
-// allowedType returns the extension, video flag, and whether the MIME type is supported.
-func allowedType(contentType string) (extension string, ok bool) {
+// allowedType returns the extension and whether the MIME type is supported.
+func allowedType(contentType string, allowExtra bool) (extension string, ok bool) {
 	switch contentType {
 	case "image/jpeg":
 		return ".jpg", true
@@ -181,7 +164,15 @@ func allowedType(contentType string) (extension string, ok bool) {
 	case "image/webp":
 		return ".webp", true
 	case "video/webm":
-		return ".webm", true
+		return ".webm", true == allowExtra
+	case "video/mp4":
+		return ".mp4", true == allowExtra
+	case "text/plaintext":
+		return ".txt", true == allowExtra
+	case "text/pdf":
+		return ".pdf", true == allowExtra
+	case "text/zip":
+		return ".zip", true == allowExtra
 	default:
 		return "", false
 	}

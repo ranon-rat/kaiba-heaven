@@ -55,8 +55,15 @@ func PostLogin(c fiber.Ctx) error {
 	if err := uDB.UpdateLastLogin(h.ID); err != nil {
 		return globalsH.ErrorDB(c, err)
 	}
-	return c.Status(fiber.StatusOK).JSON(fiber.Map{
-		"token": tokenstr,
+	keyInfo, err := uDB.GetKeysInfo(h.ID)
+	if err != nil {
+		return globalsH.ErrorDB(c, err)
+	}
+	// you are the one thats supposed to unencrypt the answer in the frontend
+	// you are supposed to unencrypt the public key yourself
+	return c.Status(fiber.StatusOK).JSON(users.LoginAnswer{
+		KeyInfo: keyInfo,
+		Token:   tokenstr,
 	})
 }
 

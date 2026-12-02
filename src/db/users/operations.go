@@ -76,7 +76,8 @@ var basicSelectColumns = `
 	u.role_id,
 	u.username,
 	u.valid_number,
-	u.disabled_user
+	u.disabled_user,
+	u.public_key
 `
 
 // there is multiple joins which i am going to be making here
@@ -96,6 +97,7 @@ var userSelectionColumns = `
 	u.last_login,
 	u.created_at,
 	u.updated_at,
+	u.public_key,
 	r.name as role_name,
 	a_by.username as added_by_username,
 	u_by.username as updated_by_username,
@@ -116,6 +118,14 @@ func (u *UserDB) GetUserBasicInfo(id int) (*users.BasicUserInfo, error) {
 	query := `SELECT` + basicSelectColumns + `FROM users as u WHERE u.id=?1`
 	out := new(users.BasicUserInfo)
 	if err := u.DB.Get(out, query, id); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+func (u *UserDB) GetUserBasicInfoByUsername(username string) (*users.BasicUserInfo, error) {
+	query := `SELECT` + basicSelectColumns + `FROM users as u WHERE u.username=?1`
+	out := new(users.BasicUserInfo)
+	if err := u.DB.Get(out, query, username); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -191,4 +201,16 @@ func (u *UserDB) UpdateUser(update *users.UpdateUser) error {
 	`
 	_, err := u.DB.NamedExec(query, update)
 	return err
+}
+func (u *UserDB) GetAllIDs() ([]int, error) {
+	query := `
+	SELECT 
+		u.id
+	FROM users
+	`
+	var ids []int
+	if err := u.DB.Select(&ids, query); err != nil {
+		return nil, err
+	}
+	return ids, nil
 }

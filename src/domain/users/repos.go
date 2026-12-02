@@ -6,6 +6,7 @@ type RepoDB interface {
 	DeleteUser(id int) error
 	GetUserByID(id int) (*User, error)
 	GetUserBasicInfo(id int) (*BasicUserInfo, error)
+	GetAllIDs() ([]int, error)
 	// obviamente deberia de ser en base a un offset
 	SearchUsers(searchQueries *SearchUser) ([]User, error)
 	UpdateUser(update *UpdateUser) error
@@ -21,10 +22,17 @@ type RepoDB interface {
 	GetAllBannedSessions() ([]BannedSession, error)
 	DeleteOldSessions() error
 	BanSession(id string) error
+	// maybe i should hash the password before doing the verification with bcrypt?
+	// maybe? nah
+	UpdateKeys(*KeyInfo) error
+	GetKeysInfo(id int) (*KeyInfo, error)
+	// now the cipher keys!!
+	GetUserBasicInfoByUsername(username string) (*BasicUserInfo, error)
 }
 
 type UserCache interface {
 	GetByID(id int) (*BasicUserInfo, error)
+	GetByUsername(username string) (*BasicUserInfo, error)
 	Set(user *BasicUserInfo)
 	Delete(id int)
 }

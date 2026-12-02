@@ -88,14 +88,16 @@ type User struct {
 	CreatedAt         time.Time  `json:"created_at" db:"created_at"`
 	UpdatedAt         time.Time  `json:"updated_at" db:"updated_at"`
 	LastLogin         *time.Time `json:"last_login" db:"last_login"`
+	PublicKey         *string    `json:"public_key" db:"public_key"`
 	DisableInformation
 	NewUserBasicInfo
 }
 
 type BasicUserInfo struct {
-	ID          int  `json:"id" db:"id"`
-	ValidNumber int  `json:"valid_number" db:"valid_number"`
-	DisableUser bool `json:"disable" db:"disabled_user"`
+	ID          int     `json:"id" db:"id"`
+	ValidNumber int     `json:"valid_number" db:"valid_number"`
+	DisableUser bool    `json:"disable" db:"disabled_user"`
+	PublicKey   *string `json:"public_key" db:"public_key"`
 	BasicImportantInfo
 }
 
@@ -103,4 +105,9 @@ type UpdateUser struct {
 	ID int `json:"id" db:"id"`
 	UserUploads
 	NewUserBasicInfo
+}
+type KeyInfo struct {
+	ID                  int     `json:"id" db:"id"`
+	PublicKey           *string `json:"public_key" db:"public_key"`
+	EncryptedPrivateKey *string `json:"encrypted_private_key" db:"encrypted_private_key"`
 }

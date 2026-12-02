@@ -86,3 +86,37 @@ func (u *UserDB) BanSession(id string) error {
 	_, err := u.DB.Exec(query, id)
 	return err
 }
+
+const BaseSelectKeyInfo = `
+SELECT 
+	u.id,
+	u.public_key,
+	u.encrypted_private_key
+FROM users u
+`
+
+// GetKeysInfo implements [users.RepoDB].
+func (u *UserDB) GetKeysInfo(id int) (*users.KeyInfo, error) {
+	query := BaseSelectKeyInfo + `
+	WHERE u.id =?1	
+	`
+	out := new(users.KeyInfo)
+	if err := u.DB.Get(out, query, id); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// UpdateKeys implements [users.RepoDB].
+func (u *UserDB) UpdateKeys(update *users.KeyInfo) error {
+	query := `
+	UPDATE FROM users 
+	SET
+		public_key=:public_key,
+		encrypted_private_key=:encrypted_private_key
+	WHERE 
+		id=:id
+	`
+	_, err := u.DB.NamedExec(query, update)
+	return err
+}

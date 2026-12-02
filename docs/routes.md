@@ -166,6 +166,10 @@ Labels are created or reused when saving music and posts; there is no separate c
 
 The storage service accepts uploaded JPEG, PNG, GIF, WebP, and WebM files, with a maximum size of 20 MiB per file. Fiber's global request body limit may reject a large request before it reaches the storage service. Music metadata routes share the `/music` prefix with files.
 
+New uploads use `/uploads/<uuid-v7>.<extension>`. The extension comes from the detected file type; the filename contains no user or record ID. Existing upload URLs remain valid.
+
+The local storage API is `Save(ctx, files)`, `SaveImage(ctx, file)`, and `DeleteURLs(urls)`. Controllers check permissions before saving or deleting files and use URLs from stored records or newly saved uploads. Deletion accepts only direct local paths under `/uploads/`, including older filenames. Creating a user saves its images before inserting the record, so uploads do not require a database ID.
+
 ## Examples
 
 To obtain a PoW token for sign-in, first request a challenge and calculate its nonce as described above:

@@ -2,7 +2,12 @@ package dbFile
 
 import _ "embed"
 
-// Files contains the compiled web interface served by management.
+// InitSQL contains the base database schema.
 //
 //go:embed init.sql
 var InitSQL string
+
+// MigrationSQL contains the migrations applied to existing databases.
+//
+//go:embed migration.sql
+var MigrationSQL string

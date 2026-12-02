@@ -33,12 +33,89 @@ CREATE TABLE IF NOT EXISTS users (
     disabled_description VARCHAR(255) DEFAULT NULL,
     disabled_by INTEGER,
     last_login TIMESTAMP DEFAULT NULL,
-    
+    public_key TEXT,
+    encrypted_private_key TEXT,
     FOREIGN KEY (role_id) REFERENCES roles(id) ON DELETE CASCADE,
     FOREIGN KEY (added_by) REFERENCES users(id) ON DELETE SET NULL,
     FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL,
     FOREIGN KEY (disabled_by) REFERENCES users(id) ON DELETE SET NULL
 );
+-- okay for the messages we will have to add something new
+-- the private key is encrypted using the password of the user
+-- the private key is generated from the client side
+-- its sent and its updated
+-- send the public key
+-- when you want to talk to someone a cipher
+CREATE TABLE IF NOT EXISTS dm_cipher_keys(
+    from_id INT NOT NULL,
+    -- it gets the shared secret with its private key
+    towards_id INT NOT NULL, 
+    -- this just saves the cipher key
+    cipher_key TEXT NOT NULL,
+    -- this goes through AES(ss, password)
+    encrypted_shared_secret TEXT NOT NULL,
+    -- this is the guy that is going to be sending the message
+    -- use the cipher key for messages that are directed towards the user
+    FOREIGN KEY (from_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (towards_id) REFERENCES users(id) ON DELETE CASCADE,
+    unique(from_ID, towards_id)
+);
+
+-- There is 2 types of messages
+-- one is for groups and another one is for dms
+-- the groups are public, they are just public channels
+-- so i must create a table for channels
+-- channels are not encrypted btw
+CREATE TABLE IF NOT EXISTS channels(
+    ID INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_by INT, 
+    name VARCHAR(255) NOT NULL UNIQUE,
+    description TEXT NOT NULL,
+    channel_image_url VARCHAR(255),
+    updated_by int,
+    created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL,
+    FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL
+
+);
+-- now it comes the messages 
+-- only searches are allowed on channels because WHY THE FUCK YOU WANT ALL THE MESSAGES!?
+CREATE TABLE IF NOT EXISTS messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    from_id INT NOT NULL,
+    -- the message can either be towards a channel
+    -- or towards a user
+    towards_id INT,
+    to_channel INT,
+    -- limit defined in validate golang tag max 1800 chars
+    content TEXT,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (from_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (towards_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (to_channel) REFERENCES channels(id) ON DELETE CASCADE
+);
+
+
+-- I would like for the messages to have a separate list of files and other things
+-- i would like for the people inside of the server to be able to send 
+-- pdfs, images, videos and other things
+-- the limit should be kept at 20mbs, maybe 100mbs
+CREATE TABLE IF NOT EXISTS file_types (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE
+);
+INSERT INTO file_types(name) VALUES ('doc'), ('image'), ('video'), ('audio') ON CONFLICT DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS messages_files (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    file_url varchar(255) NOT NULL,
+    file_type INT NOT NULL,
+    message_id INT NOT NULL,
+    FOREIGN KEY (message_id) REFERENCES messages(id) ON DELETE CASCADE,
+    FOREIGN KEY (file_type) REFERENCES file_types(id) ON DELETE CASCADE
+);
+
 
 -- whenever you close a session it should store here the uuid of the generated jwt
 CREATE TABLE IF NOT EXISTS banned_sessions (

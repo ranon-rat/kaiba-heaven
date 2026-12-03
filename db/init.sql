@@ -47,7 +47,8 @@ CREATE TABLE IF NOT EXISTS users (
 -- send the public key
 -- when you want to talk to someone a cipher
 CREATE TABLE IF NOT EXISTS dm_cipher_keys(
-    from_id INT NOT NULL,
+    ID int primary key AUTOINCREMENT
+    from_id INT NOT NULL, -- the from id
     -- it gets the shared secret with its private key
     towards_id INT NOT NULL, 
     -- this just saves the cipher key
@@ -105,7 +106,7 @@ CREATE TABLE IF NOT EXISTS file_types (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL UNIQUE
 );
-INSERT INTO file_types(name) VALUES ('doc'), ('image'), ('video'), ('audio') ON CONFLICT DO NOTHING;
+INSERT INTO file_types(name) VALUES ('doc'), ('image'), ('video'), ('audio'), ('text') ON CONFLICT DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS messages_files (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

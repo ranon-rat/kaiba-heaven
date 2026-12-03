@@ -35,11 +35,11 @@
   - [ ] frontend
 - [ ] messages
   - [x] db definition
-  - [ ] db
+  - [x] db
   - [ ] routes
   - [ ] frontend
 - [ ] shared secrets between people and cipher keys
   - [x] db definition
-  - [ ] db
+  - [x] db
   - [ ] routes
   - [ ] frontend

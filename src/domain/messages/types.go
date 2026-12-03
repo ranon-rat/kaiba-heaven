@@ -23,7 +23,7 @@ type NewMessage struct {
 	FromID    int     `json:"from_id" form:"from_id" db:"from_id"`
 	TowardsID *int    `json:"towards_id" form:"from_id" db:"towards_id"`
 	ToChannel *int    `json:"to_channel" form:"to_channel" db:"to_channel"`
-	Content   *string `json:"content" form:"content" db:"content"`
+	Content   *string `json:"content" form:"content" db:"content" validate:"max=10000"`
 }
 
 // obviously when updating i will not be managing the uploads
@@ -35,8 +35,9 @@ type UpdateMessage struct {
 
 type Message struct {
 	UpdateMessage
-	CreatedAt time.Time `json:"created_at" db:"file_url"`
-	FilesURLs string    `json:"files_url" db:"file_url"`
+	FromUsername *string   `json:"from_username" db:"from_username"`
+	CreatedAt    time.Time `json:"created_at" db:"file_url"`
+	FilesURLs    string    `json:"files_urls" db:"file_urls"`
 }
 
 // when you want to start a new conversation with someone
@@ -51,4 +52,9 @@ type NewCipherKey struct {
 type CipherKey struct {
 	NewCipherKey
 	ID int `json:"id" db:"id"`
+}
+type UpdateCipherKey struct {
+	ID                    int    `json:"id" db:"id"`
+	FromID                int    `json:"from_id" db:"from_id"`
+	EncryptedSharedSecret string `json:"encrypted_shared_secret" db:"encrypted_shared_secret"`
 }

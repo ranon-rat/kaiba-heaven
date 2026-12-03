@@ -23,7 +23,7 @@ type RepoDB interface {
 	// maybe the new cipher key should update this?
 	// that might be ideal specially if i am keeping the password
 	// this should be updating the cipher key
-	NewCipherKey(*CipherKey) error
+	NewCipherKey(*NewCipherKey) error
 	GetAllCipherKeysByID(fromID int) ([]CipherKey, error)
-	UpdateVariousCipherKeys([]CipherKey) error
+	UpdateVariousCipherKeys(fromID int, cipherkeys []CipherKey) error
 }

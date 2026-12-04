@@ -30,6 +30,7 @@ func Setup(app *fiber.App, repos *domain.Repositories) {
 	g := app.Group("/messages")
 	auth := middlewares.SignedUser()
 	g.Post("/new-message", auth, NewMessage)
+	g.Post("/password/reset", auth, ResetPassword)
 	g.Put("/modify-message", auth, UpdateMessage)
 	g.Delete("/delete-message", auth, DeleteMessage)
 	g.Get("/dms", auth, GetDirectMessages)

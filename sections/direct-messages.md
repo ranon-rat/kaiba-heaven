@@ -49,7 +49,7 @@ Frontend status (first version):
 - `frontend/lib/crypto/` implements P-256 ECDH, PBKDF2-SHA256, AES-GCM,
   private-key envelopes, conversation secrets and message envelopes.
 - Login provisions keys when they are missing and unlocks them when they
-  exist. The unlocked key material lives in `sessionStorage` for the tab.
+  exist. The unlocked key material stays in memory. The DM password protects outgoing shared secrets and the local private-key copy in `localStorage`; the server private-key backup stays protected with the login password; login, logout, and session expiry clear that copy.
 - DMs use `{content, entropy}` JSON encrypted with AES-GCM and the
   conversation shared secret.
 - Channels use plaintext messages.

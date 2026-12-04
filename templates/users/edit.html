@@ -62,5 +62,16 @@
   </p>
   <button type="submit" class="button button-secondary">Change password</button>
 </form>
+<form id="dm-password-form" class="panel stack-form editor-form" hidden>
+  <h2>Change message password</h2>
+  <p class="muted small">Your messages will be kept. Use the new message password on all your computers.</p>
+  <label><span class="field-label">Current message password</span><input name="current_password" type="password" autocomplete="off" required></label>
+  <div class="form-grid">
+    <label><span class="field-label">New message password</span><input name="password" type="password" autocomplete="new-password" required></label>
+    <label><span class="field-label">Confirm new message password</span><input name="confirmation" type="password" autocomplete="new-password" required></label>
+  </div>
+  <p id="dm-password-status" class="notice" role="status" hidden></p>
+  <button class="button button-secondary" type="submit">Change message password</button>
+</form>
 {{end}}
 {{template "layout" .}}

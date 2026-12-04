@@ -82,6 +82,7 @@ export async function request<T>(path: string, options: Options = {}): Promise<T
     throw new Error("The API returned an unexpected response. Please try again.");
   }
   if (!response.ok) {
+    if (response.status === 401 && !options.public && token && token === getToken()) document.dispatchEvent(new Event("auth:expired"));
     throw Object.assign(new Error(messageFrom(result) ?? `Request failed (${response.status}).`), { status: response.status });
   }
   return result as T;

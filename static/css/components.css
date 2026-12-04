@@ -415,3 +415,7 @@ a.author:hover {
     gap: 12px;
   }
 }
+
+.password-control { display: block; position: relative; min-width: 0; }
+.password-control input { padding-right: 76px; }
+.password-toggle { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); padding: 8px; font-size: .75rem; }

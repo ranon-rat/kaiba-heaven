@@ -1,7 +1,8 @@
+import { setupPasswordVisibility } from "../lib/ui/password-visibility.js";
 import * as api from "../lib/api/messages.js";
 import type { CipherKey, DirectMessageEvent, Message, WhoTalkedTo } from "../lib/api/messages.js";
 import { searchUsers, getUser } from "../lib/api/users.js";
-import type { User } from "../lib/api/types.js";
+import type { KeyInfo, User } from "../lib/api/types.js";
 import {
   decryptFromSender,
   decryptMessage,
@@ -9,14 +10,22 @@ import {
   encryptForRecipient,
   encryptMessage,
   encryptWithPassword,
+  usesMessagePassword,
 } from "../lib/crypto/conversation.js";
+import { clearDeviceVaults, hasDeviceVault, saveDeviceVault, unlockDeviceVault } from "../lib/crypto/device-vault.js";
+import { navigate } from "../lib/navigation.js";
+import { pageSignal } from "../lib/page-signal.js";
 import { randomBase64 } from "../lib/crypto/base64.js";
 import { importPublicKey } from "../lib/crypto/keys.js";
 import {
   getUnlocked,
-  loadUnlocked,
+  getPreparedKeys,
+  lockMessages,
   storeUnlocked,
-  unlockFromServer,
+  getMessageKeyInfo,
+  unlockLocalMessages,
+  resetMessages,
+  configureMessagePassword,
   type UnlockedKeys,
 } from "../lib/crypto/session.js";
 import { dateLabel, element, errorMessage, find, formValue, notice, submit } from "../lib/dom.js";
@@ -36,7 +45,11 @@ const conversations = new Map<number, WhoTalkedTo>();
 
 let viewer: User;
 let messaging: ReturnType<typeof setupMessaging>;
-let unlocked: UnlockedKeys;
+function currentKeys(): UnlockedKeys {
+  const keys = getUnlocked(viewer.id);
+  if (!keys) throw new Error("Unlock your messages first.");
+  return keys;
+}
 let activeUser: User | null = null;
 let feed: MessageFeed<Message> | null = null;
 let closeSocket: (() => void) | null = null;
@@ -51,6 +64,10 @@ async function userByID(id: number): Promise<User> {
   return user;
 }
 
+async function decryptOutgoingSecret(value: string): Promise<string> {
+  return decryptWithPassword(value,currentKeys().passwordKey);
+}
+
 async function loadSecrets(): Promise<void> {
   outgoing.clear();
   incoming.clear();
@@ -58,7 +75,7 @@ async function loadSecrets(): Promise<void> {
   for (const key of keys) {
     try {
       if (key.from_id === viewer.id) {
-        const secret = await decryptWithPassword(key.encrypted_shared_secret, unlocked.passwordKey);
+        const secret = await decryptOutgoingSecret(key.encrypted_shared_secret);
         outgoing.set(key.towards_id, secret);
       } else if (key.towards_id === viewer.id) {
         const sender = await userByID(key.from_id);
@@ -67,7 +84,7 @@ async function loadSecrets(): Promise<void> {
         }
         const secret = await decryptFromSender(
           key.cipher_key,
-          unlocked.privateKey,
+          currentKeys().privateKey,
           await importPublicKey(sender.public_key),
         );
         incoming.set(key.from_id, secret);
@@ -81,7 +98,7 @@ async function loadSecrets(): Promise<void> {
 async function updateSecretFromKey(key: CipherKey): Promise<void> {
   try {
     if (key.from_id === viewer.id) {
-      const secret = await decryptWithPassword(key.encrypted_shared_secret, unlocked.passwordKey);
+      const secret = await decryptOutgoingSecret(key.encrypted_shared_secret);
       outgoing.set(key.towards_id, secret);
     } else if (key.towards_id === viewer.id) {
       const sender = await userByID(key.from_id);
@@ -90,7 +107,7 @@ async function updateSecretFromKey(key: CipherKey): Promise<void> {
       }
       const secret = await decryptFromSender(
         key.cipher_key,
-        unlocked.privateKey,
+        currentKeys().privateKey,
         await importPublicKey(sender.public_key),
       );
       incoming.set(key.from_id, secret);
@@ -112,10 +129,10 @@ async function ensureOutgoingSecret(userID: number): Promise<string> {
   const secret = randomBase64(32);
   const cipherKey = await encryptForRecipient(
     secret,
-    unlocked.privateKey,
+    currentKeys().privateKey,
     await importPublicKey(recipient.public_key),
   );
-  const encryptedSharedSecret = await encryptWithPassword(secret, unlocked.passwordKey);
+  const encryptedSharedSecret = await encryptWithPassword(secret, currentKeys().passwordKey,true);
   try {
     await api.newCipherKey({
       towards_id: userID,
@@ -443,8 +460,7 @@ function setupComposer(): void {
   });
 }
 
-async function start(keys: UnlockedKeys): Promise<void> {
-  unlocked = keys;
+async function start(): Promise<void> {
   await loadSecrets();
   messaging = setupMessaging("dm");
   setupSearch();
@@ -463,6 +479,8 @@ async function start(keys: UnlockedKeys): Promise<void> {
     closeSocket?.();
     feed?.destroy();
     feed = null;
+    outgoing.clear();
+    incoming.clear();
   }, { once: true });
 }
 
@@ -476,29 +494,113 @@ export async function mountDMs(currentViewer: User): Promise<void> {
   users.clear();
   conversations.clear();
   const unlockPanel = find<HTMLElement>("#dm-unlock");
+  setupPasswordVisibility(unlockPanel);
   const workspace = find<HTMLElement>("#dm-workspace");
-  const keys = getUnlocked() ?? await loadUnlocked();
+  const signal = pageSignal();
+  const keys = getUnlocked(viewer.id);
   if (keys) {
     unlockPanel.hidden = true;
     workspace.hidden = false;
-    await start(keys);
+    find<HTMLButtonElement>("#dm-lock").addEventListener("click", () => {
+      closeSocket?.();
+      outgoing.clear();
+      incoming.clear();
+      lockMessages();
+      void navigate(location.href);
+    });
+    await start();
     return;
   }
-
   workspace.hidden = true;
   unlockPanel.hidden = false;
-  const form = find<HTMLFormElement>("#dm-unlock-form");
+  const ready = getPreparedKeys(viewer.id);
+  let info: KeyInfo = getMessageKeyInfo(viewer.id,viewer.public_key);
+  if (signal.aborted) return;
   const status = find<HTMLElement>("#dm-unlock-status");
-  form.addEventListener("submit", (event) => {
+  let saved = false;
+  try { saved = await hasDeviceVault(viewer.id, info); }
+  catch (error) { notice(status, errorMessage(error), "error"); }
+  if (signal.aborted) return;
+  const unlockForm = find<HTMLFormElement>("#dm-unlock-form");
+  const setupForm = find<HTMLFormElement>("#dm-device-form");
+  const cipherKeys = await api.getCipherKeys();
+  if (signal.aborted) return;
+  const protectedSecrets = cipherKeys.some(item => item.from_id === viewer.id && usesMessagePassword(item.encrypted_shared_secret));
+  const needsSetup = !saved && !protectedSecrets && Boolean(ready);
+  const showPasswordForm = (setup: boolean): void => {
+    unlockForm.hidden = setup;
+    setupForm.hidden = !setup;
+    find<HTMLElement>("#dm-unlock-title").textContent = setup ? "Set your message password" : "Unlock your messages";
+    find<HTMLElement>("#dm-unlock-description").textContent = setup
+      ? "Choose a message password."
+      : "Enter your message password to open the encrypted copy on this browser.";
+  };
+  showPasswordForm(needsSetup);
+  const back = find<HTMLButtonElement>("#dm-back-unlock");
+  back.addEventListener("click", () => {
+    showPasswordForm(false);
+    back.hidden = true;
+    status.hidden = true;
+  });
+  find<HTMLButtonElement>("#dm-reset").hidden = !info.public_key;
+  setupReset(status);
+  setupForm.addEventListener("submit", (event) => {
     event.preventDefault();
-    void submit(form, status, async () => {
-      const password = formValue(form, "password");
-      const unlockedKeys = await unlockFromServer(password);
-      await storeUnlocked(unlockedKeys);
-      form.reset();
-      unlockPanel.hidden = true;
-      workspace.hidden = false;
-      await start(unlockedKeys);
+    void submit(setupForm, status, async () => {
+      const data = new FormData(setupForm), password = String(data.get("password") ?? "");
+      const current = saved || protectedSecrets ? await unlockLocalMessages(viewer.id,password) : null;
+      const configured = current ?? await configureMessagePassword(viewer.id,password,info);
+      if (signal.aborted) return;
+      info = configured.info;
+      await saveDeviceVault(viewer.id,password,configured.keys,configured.info);
+      if (signal.aborted) return;
+      storeUnlocked(configured.keys,configured.info);
+      setupForm.reset();
+      await navigate(location.href);
     });
+  });
+  unlockForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    void submit(unlockForm, status, async () => {
+      const password = String(new FormData(unlockForm).get("password") ?? "");
+      try {
+        if (saved) {
+          const keys = await unlockDeviceVault(viewer.id,password,info);
+          if (signal.aborted) return;
+          storeUnlocked(keys,info);
+        } else {
+          let restored;
+          try { restored = await unlockLocalMessages(viewer.id,password); }
+          catch { throw new Error("The message password could not unlock your local messages."); }
+          if (signal.aborted) return;
+          await saveDeviceVault(viewer.id,password,restored.keys,restored.info);
+          if (signal.aborted) return;
+          storeUnlocked(restored.keys,restored.info);
+        }
+      } catch (error) {
+        if (signal.aborted) return;
+        showPasswordForm(true);
+        back.hidden = false;
+        find<HTMLInputElement>('[name="password"]',setupForm).focus();
+        throw error;
+      }
+      unlockForm.reset();
+      await navigate(location.href);
+    });
+  });
+}
+
+function setupReset(status: HTMLElement): void {
+  const button = find<HTMLButtonElement>("#dm-reset");
+  button.addEventListener("click", () => {
+    if (button.disabled || !confirm("Permanently delete ALL your sent and received direct messages, conversation keys for both participants? Public channels are kept. This cannot be undone.")) return;
+    button.disabled = true;
+    void resetMessages().then(async () => {
+      clearDeviceVaults();
+      closeSocket?.();
+      outgoing.clear();
+      incoming.clear();
+      await navigate("/dms/index.html");
+    }).catch((error: unknown) => notice(status,errorMessage(error),"error")).finally(() => { button.disabled = false; });
   });
 }

@@ -91,8 +91,8 @@ export async function decryptFromSender(
   return bytesToBase64(plaintext);
 }
 
-export async function encryptWithPassword(sharedSecret: string, passwordKey: CryptoKey): Promise<string> {
-  return encryptEnvelope(passwordKey, base64ToBytes(sharedSecret), "A256GCM");
+export async function encryptWithPassword(sharedSecret: string, passwordKey: CryptoKey, messagePassword = false): Promise<string> {
+  return encryptEnvelope(passwordKey, base64ToBytes(sharedSecret), messagePassword ? "DM-PBKDF2-SHA256+A256GCM" : "A256GCM");
 }
 
 export async function decryptWithPassword(encryptedSharedSecret: string, passwordKey: CryptoKey): Promise<string> {
@@ -117,4 +117,9 @@ export async function decryptMessage(value: string, sharedSecret: string): Promi
     throw new Error("Invalid message payload.");
   }
   return payload.content;
+}
+
+export function usesMessagePassword(value: string): boolean {
+  try { return JSON.parse(value).alg === "DM-PBKDF2-SHA256+A256GCM"; }
+  catch { return false; }
 }

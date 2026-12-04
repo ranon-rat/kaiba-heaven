@@ -162,3 +162,10 @@ export async function importPasswordKey(rawBase64: string): Promise<CryptoKey> {
     ["encrypt", "decrypt"],
   );
 }
+
+// A stable salt lets the same DM password unwrap outgoing secrets on another
+// browser. The account keypair and its login-password backup stay unchanged.
+export async function deriveMessagePasswordKey(password: string, publicKey: string): Promise<CryptoKey> {
+  const salt = new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode("kaiba-dm-password:" + publicKey)));
+  return derivePasswordKey(password,salt,600_000);
+}

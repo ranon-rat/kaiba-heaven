@@ -3,17 +3,24 @@
 {{define "content"}}
 <section id="dm-unlock" class="panel stack-form message-unlock" hidden>
   <span class="icon icon-message" aria-hidden="true"></span>
-  <h2>Welcome back</h2>
-  <p class="muted">Enter your password to unlock your encrypted conversations in this tab.</p>
-  <form id="dm-unlock-form" class="stack-form">
-    <label><span class="field-label">Password</span><input name="password" type="password" autocomplete="current-password" required></label>
+  <h2 id="dm-unlock-title">Unlock your messages</h2>
+  <p id="dm-unlock-description" class="muted"></p>
+  <form id="dm-unlock-form" class="stack-form" hidden>
+    <label><span class="field-label">Message password</span><input name="password" type="password" autocomplete="off" required></label>
     <button class="button" type="submit">Unlock messages</button>
   </form>
+  <form id="dm-device-form" class="stack-form" hidden>
+    <label><span class="field-label">New message password</span><input name="password" type="password" autocomplete="new-password" required></label>
+    <p class="muted small">Use the same message password on your other computers. It is never saved or sent to the server. Your account password cannot recover it. The saved copy is removed when you sign out or your session expires.</p>
+    <button class="button" type="submit">Save and open messages</button>
+  </form>
+  <button id="dm-back-unlock" class="text-button text-link small" type="button" hidden>Back to unlock</button>
+  <button id="dm-reset" class="text-button danger small" type="button" hidden>Forgot your password?</button>
   <p id="dm-unlock-status" class="notice" role="status" hidden></p>
 </section>
 <div id="dm-workspace" class="message-layout" hidden>
   <aside class="message-sidebar" aria-label="Direct messages">
-    <div class="message-sidebar-heading"><div><span class="eyebrow">YOUR INBOX</span><h2>Conversations</h2></div><span class="icon icon-message" aria-hidden="true"></span></div>
+    <div class="message-sidebar-heading"><div><span class="eyebrow">YOUR INBOX</span><h2>Conversations</h2></div><button id="dm-lock" class="button button-secondary button-small" type="button">Lock</button></div>
     <form id="dm-search-form" class="message-search">
       <label><span class="sr-only">Find a member to start a conversation</span><input name="search" type="search" placeholder="Find a member…" autocomplete="off"></label>
       <button class="icon-button" type="submit" aria-label="Search members" title="Search members"><span class="icon icon-arrow-right" aria-hidden="true"></span></button>

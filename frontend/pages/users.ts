@@ -1,3 +1,6 @@
+import { setupPasswordVisibility } from "../lib/ui/password-visibility.js";
+import { configureMessagePassword, storeUnlocked, unlockLocalMessages } from "../lib/crypto/session.js";
+import { saveDeviceVault } from "../lib/crypto/device-vault.js";
 import { Role } from "../lib/api/roles.js";
 import * as api from "../lib/api/users.js";
 import { searchMusic } from "../lib/api/music.js";
@@ -112,6 +115,7 @@ export async function mountProfile(viewer: User): Promise<void> {
 }
 
 export async function mountUserEditor(viewer: User): Promise<void> {
+  setupPasswordVisibility(find<HTMLElement>("#page"));
   const params = new URLSearchParams(location.search);
   const isNew = params.get("new") === "true";
   const id = Number(params.get("id") ?? viewer.id);
@@ -145,6 +149,28 @@ export async function mountUserEditor(viewer: User): Promise<void> {
   }
   passwordForm.hidden = isNew || (viewer.role_id !== Role.Superadmin && target?.id !== viewer.id);
   const passwordSignal = pageSignal();
+  const dmPasswordForm = find<HTMLFormElement>("#dm-password-form");
+  dmPasswordForm.hidden = isNew || target?.id !== viewer.id;
+  dmPasswordForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (isNew || target?.id !== viewer.id) return;
+    const dmStatus = find<HTMLElement>("#dm-password-status");
+    void submit(dmPasswordForm,dmStatus,async () => {
+      const data = new FormData(dmPasswordForm), password = String(data.get("password") ?? "");
+      if (password !== data.get("confirmation")) throw new Error("The message passwords do not match.");
+      let current;
+      try { current = await unlockLocalMessages(viewer.id,String(data.get("current_password") ?? "")); }
+      catch { throw new Error("The current message password is incorrect or messages have not been set up yet."); }
+      if (passwordSignal.aborted) return;
+      const configured = await configureMessagePassword(viewer.id,password,current.info,current.keys);
+      if (passwordSignal.aborted) return;
+      storeUnlocked(configured.keys,configured.info);
+      await saveDeviceVault(viewer.id,password,configured.keys,configured.info);
+      if (passwordSignal.aborted) return;
+      dmPasswordForm.reset();
+      notice(dmStatus,"Message password updated. Your messages were preserved.","success");
+    });
+  });
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     void submit(form, status, async () => {

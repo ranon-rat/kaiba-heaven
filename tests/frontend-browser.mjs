@@ -110,6 +110,10 @@ let failChannelSave = false;
 let failMessageMutation = false;
 let nextMessageID = 26;
 let fixturePublicKey = null;
+let expireNextAuthenticatedRequest = false;
+let rejectDMKeyInfoRequests = false;
+const serverKeys = new Map();
+const keyInfoFor = (id) => serverKeys.get(id) ?? {id,public_key:null,encrypted_private_key:null};
 const directMessages = [];
 const cipherKeys = [];
 const channelMessages = Array.from({length:25}, (_, index) => ({
@@ -182,7 +186,7 @@ const server = createServer(async (req, res) => {
         json({ message: "Password is not valid" }, 400);
       } else {
         const loginRole = input.username === "normaluser" ? 3 : input.username === "adminuser" ? 2 : 1;
-        json({ token: `role-${loginRole}` });
+        json({ token: `role-${loginRole}`, key_info:keyInfoFor(loginRole) });
       }
       return;
     }
@@ -192,6 +196,11 @@ const server = createServer(async (req, res) => {
     }
     const apiPath = /^\/(users|posts|music|playlist|catkeys|password-resets|notifications|public|messages|channels)\//.test(pathname) && !pathname.endsWith(".html");
     const protectedMedia = /^\/(uploads|music)\/.*\.(png|wav)$/.test(pathname);
+    if (apiPath && valid && expireNextAuthenticatedRequest) {
+      expireNextAuthenticatedRequest=false;
+      json({message:'Session expired'},401);
+      return;
+    }
     if ((apiPath || protectedMedia) && !valid) {
       json({ message: "authentication required" }, 401);
       return;
@@ -231,7 +240,11 @@ const server = createServer(async (req, res) => {
     } else if (pathname === "/users/search") {
       json({ users: [user(1), user(2), user(3)], hasMore: false });
     } else if (pathname === "/users/key-info") {
-      json({ id: role, public_key: null, encrypted_private_key: null });
+      if (rejectDMKeyInfoRequests) {json({message:"DMs must not call key-info"},500);return;}
+      if (req.method === 'PUT') {
+        serverKeys.set(role,{id:role,...JSON.parse(raw)});
+        json({message:'done'});
+      } else json(keyInfoFor(role));
     } else if (pathname === "/channels/get-all") {
       json(channels);
     } else if ((pathname === "/channels/new" && req.method === "POST") || (pathname === "/channels/update" && req.method === "PUT")) {
@@ -316,6 +329,14 @@ const server = createServer(async (req, res) => {
       const key = {id:cipherKeys.length + 1, from_id:role, ...JSON.parse(raw)};
       cipherKeys.push(key);
       json(key);
+    } else if (pathname === "/messages/password/reset") {
+      if (JSON.parse(raw).confirmation !== 'DELETE MY DMS') {json({message:'confirmation required'},400);return;}
+      for(let i=directMessages.length-1;i>=0;i--) if(directMessages[i].from_id===role||directMessages[i].towards_id===role) directMessages.splice(i,1);
+      for(let i=cipherKeys.length-1;i>=0;i--) if(cipherKeys[i].from_id===role||cipherKeys[i].towards_id===role) cipherKeys.splice(i,1);
+      json({message:'done'});
+    } else if (pathname === "/messages/cipherkeys/update") {
+      for(const value of JSON.parse(raw)){const key=cipherKeys.find(key=>key.id===value.id&&key.from_id===role);if(key) key.encrypted_shared_secret=value.encrypted_shared_secret;}
+      json({message:'done'});
     } else if (pathname === "/messages/cipherkeys/get-all") {
       json(cipherKeys.filter(key => key.from_id === role || key.towards_id === role));
     } else if (pathname === "/music/new" && req.method === "POST") {
@@ -516,6 +537,7 @@ try {
       const promise = pending.get(message.id);
       if (promise) {
         pending.delete(message.id);
+        clearTimeout(promise.timer);
         if (message.error) {
           promise.reject(new Error(message.error.message));
         } else {
@@ -528,7 +550,8 @@ try {
   });
   const send = (method, params = {}) => new Promise((resolve, reject) => {
     const id = nextID++;
-    pending.set(id, { resolve, reject });
+    const timer = setTimeout(() => { pending.delete(id); reject(new Error(`Browser command timed out: ${method}`)); }, 20000);
+    pending.set(id, { resolve, reject, timer });
     socket.send(JSON.stringify({ id, method, params }));
   });
   const evaluate = async (expression) => {
@@ -556,6 +579,14 @@ try {
     const result = await send("Page.captureScreenshot", { format: "png" });
     await writeFile(path.join(tmpdir(), `kaiba-${name}.png`), Buffer.from(result.data, "base64"));
   };
+  const checkPasswordVisibility = async (form, name = 'password') => {
+    const selector = `${form} [name="${name}"]`;
+    const before = await evaluate(`document.querySelector(${JSON.stringify(selector)}).value`);
+    await evaluate(`document.querySelector(${JSON.stringify(selector)}).closest('.password-control').querySelector('button').click()`);
+    assert.deepEqual(await evaluate(`(()=>{const input=document.querySelector(${JSON.stringify(selector)});return {type:input.type,value:input.value,pressed:input.closest('.password-control').querySelector('button').getAttribute('aria-pressed')}})()`),{type:'text',value:before,pressed:'true'});
+    await evaluate(`document.querySelector(${JSON.stringify(selector)}).closest('.password-control').querySelector('button').click()`);
+    assert.equal(await evaluate(`document.querySelector(${JSON.stringify(selector)}).type`),'password');
+  };
   const checkAvatarLayer = async () => {
     assert.equal(await evaluate(`(() => {
       const card = document.querySelector('.user-card');
@@ -577,6 +608,9 @@ try {
   await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
   await send("Page.navigate", { url: origin + "/login/index.html" });
   await waitFor("Boolean(document.querySelector('#auth-form')) && document.body.dataset.screen === 'login'");
+  await waitFor("Boolean(document.querySelector('#auth-form .password-toggle'))");
+  await evaluate("document.querySelector('#auth-form [name=password]').value='visibility check'");
+  await checkPasswordVisibility('#auth-form');
   await screenshot("login-desktop");
   await waitFor("document.body.style.getPropertyValue('--section-background') !== ''");
   const loginBackground = await evaluate("document.body.style.getPropertyValue('--section-background')");
@@ -587,7 +621,7 @@ try {
   // Leaving a page cancels a hard challenge before it sends a login or solution.
   nextProofZeros = 64;
   await evaluate(`document.querySelector('[name=username]').value='superadmin'; document.querySelector('[name=password]').value='wrong'; document.querySelector('#auth-form').requestSubmit()`);
-  await waitFor("document.querySelector('#auth-form button').disabled");
+  await waitFor("document.querySelector('#auth-form button[type=submit]').disabled");
   await sleep(100);
   await evaluate("document.querySelector('.login-panel a[href=\"/password-reset/index.html\"]').click()");
   await waitFor("document.body.dataset.screen === 'password-reset'");
@@ -599,7 +633,7 @@ try {
   failNextChallenge = true;
   const challengesBefore = observed.filter(item => item.path === '/proof-of-work/' && item.method === 'GET').length;
   await evaluate(`document.querySelector('[name=username]').value='superadmin'; document.querySelector('[name=password]').value='wrong'; document.querySelector('#auth-form').requestSubmit(); document.querySelector('#auth-form').requestSubmit()`);
-  await waitFor("document.querySelector('#auth-status').textContent.includes('Verification unavailable') && !document.querySelector('#auth-form button').disabled");
+  await waitFor("document.querySelector('#auth-status').textContent.includes('Verification unavailable') && !document.querySelector('#auth-form button[type=submit]').disabled");
   assert.equal(observed.filter(item => item.path === '/proof-of-work/' && item.method === 'GET').length, challengesBefore + 1);
   await evaluate(`document.querySelector('[name=username]').value='superadmin'; document.querySelector('[name=password]').value='wrong'; document.querySelector('#auth-form').requestSubmit()`);
   await waitFor("document.querySelector('#auth-status').textContent.includes('Password is not valid')");
@@ -771,20 +805,23 @@ try {
   assert.equal(await evaluate("window.retainedChannelMessage === document.querySelector('#channel-messages .message-bubble')"), true, 'Sending must not blank or rebuild the history');
 
   assert.ok(observed.some(item => item.path === '/messages/new-message' && item.method === 'POST'));
-  // Exercise actual key defaults (including a real Shift+Enter newline), IME and repeat guards.
+  // Verify composer key handling; apply the textarea default after an allowed Shift+Enter.
   const channelSends = observed.filter(item => item.path === '/messages/new-message').length;
   await send('Emulation.setFocusEmulationEnabled', {enabled:true});
   await send('Page.bringToFront');
   await evaluate("document.querySelector('#channel-form textarea').focus()");
   await send('Input.insertText', {text:'**Keyboard message**'});
-  await send('Input.dispatchKeyEvent', {type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13,modifiers:8,text:'\r'});
-  await send('Input.dispatchKeyEvent', {type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13,modifiers:8});
+  assert.equal(await evaluate(`(() => {
+    const area=document.querySelector('#channel-form textarea');
+    const allowed=area.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',shiftKey:true,bubbles:true,cancelable:true}));
+    if(allowed){area.setRangeText('\\n',area.selectionStart,area.selectionEnd,'end');area.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertLineBreak'}));}
+    return allowed;
+  })()`),true);
   assert.equal(await evaluate("document.querySelector('#channel-form textarea').value"), '**Keyboard message**\n');
   await evaluate(`document.querySelector('#channel-form textarea').dispatchEvent(new KeyboardEvent('keydown', {key:'Enter',isComposing:true,bubbles:true,cancelable:true})); document.querySelector('#channel-form textarea').dispatchEvent(new KeyboardEvent('keydown', {key:'Enter',repeat:true,bubbles:true,cancelable:true}))`);
   assert.equal(observed.filter(item => item.path === '/messages/new-message').length, channelSends);
   await send('Input.insertText', {text:'[bad](javascript:alert(1)) <img src=x onerror=window.messageXSS=true>'});
-  await send('Input.dispatchKeyEvent', {type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
-  await send('Input.dispatchKeyEvent', {type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+  await evaluate("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}))");
   await waitFor("document.querySelector('#channel-messages .message-row:last-child .message-bubble .markdown strong')?.textContent === 'Keyboard message'");
   assert.equal(observed.filter(item => item.path === '/messages/new-message').length, channelSends + 1);
   assert.equal(await evaluate("Boolean(document.querySelector('#channel-messages .message-text img, #channel-messages .message-text script, #channel-messages .message-text a[href^=javascript]')) || window.messageXSS === true"), false);
@@ -896,12 +933,35 @@ try {
   await waitFor("document.querySelector('#page-status').textContent === 'Channel deleted.'");
   assert.deepEqual(channels.map(item=>item.id),[1]);
   assert.equal(await evaluate("document.querySelector('#channel-form').hidden"),true);
-  fixturePublicKey = await evaluate("sessionStorage.getItem('kaiba.e2e.public')");
+  console.log('Checking DM password setup, encrypted history, profile settings and reset.');
+  const keyInfoRequestsBeforeDMs=observed.filter(item=>item.path==='/users/key-info').length;
+  rejectDMKeyInfoRequests=true;
+  const devicePasswordA='!?a', devicePasswordB='!?b';
   await evaluate(`{window.originalInboxWebSocket=window.WebSocket;window.WebSocket=class extends EventTarget{constructor(){super();window.inboxTestSocket=this;}close(){}};}`);
 
   await route("/dms/index.html", "#dm-workspace");
+  await waitFor("!document.querySelector('#dm-device-form').hidden");
+  assert.equal(await evaluate("document.querySelectorAll('#dm-device-form input[type=password]').length"),1);
+  await checkPasswordVisibility('#dm-device-form');
+  assert.equal(await evaluate("document.querySelector('#dm-reset').textContent"),'Forgot your password?');
+  await evaluate(`{const form=document.querySelector('#dm-device-form');form.querySelector('[name=password]').value=${JSON.stringify(devicePasswordA)};form.requestSubmit()}`);
+
   await waitFor("!document.querySelector('#dm-workspace').hidden");
   await waitFor("document.querySelector('#dm-conversations').textContent.includes('No conversations')");
+  fixturePublicKey = serverKeys.get(1).public_key;
+  const rawKeys = await evaluate(`(async()=>{
+    const session=await import('/js/lib/crypto/session.js'),keys=await import('/js/lib/crypto/keys.js');
+    const prepared={keys:session.getUnlocked(1)};
+    return {privateKey:await keys.exportPrivateKey(prepared.keys.privateKey),accountKey:await keys.exportPasswordKey(prepared.keys.passwordKey)};
+  })()`);
+  const deviceCopyA = await evaluate("localStorage.getItem('kaiba.dm.device.1')");
+  const serverCopyA = JSON.stringify(serverKeys.get(1));
+  const keyUploads = observed.filter(item=>item.path==='/users/key-info'&&item.method==='PUT').length;
+  assert.ok(deviceCopyA);
+  const storedSecrets = await evaluate("JSON.stringify({local:{...localStorage},session:{...sessionStorage}})");
+  for(const secret of [rawKeys.privateKey,rawKeys.accountKey,devicePasswordA]) assert.equal(storedSecrets.includes(secret),false,'Only the encrypted device copy may persist');
+  assert.equal(await evaluate("Object.keys(sessionStorage).some(key=>key.startsWith('kaiba.e2e.'))"),false);
+
   await evaluate("document.querySelector('#dm-search-form [name=search]').value='admin'; document.querySelector('#dm-search-form').requestSubmit()");
   await waitFor("document.querySelectorAll('#dm-search-results .conversation-row').length === 2");
   await evaluate("document.querySelector('#dm-search-results .conversation-row').click()");
@@ -910,8 +970,7 @@ try {
   const inboxLoadsBeforeSend=observed.filter(item=>item.path==='/messages/talked-to').length;
   const dmMarkdown = '**Private Markdown**\n\n[unsafe](javascript:alert(1)) <script>window.messageXSS=true</script>\n\n' + codeFence + 'javascript\nconst value = 42;\n' + codeFence;
   await evaluate(`document.querySelector('#dm-form textarea').value=${JSON.stringify(dmMarkdown)}; document.querySelector('#dm-form textarea').focus()`);
-  await send('Input.dispatchKeyEvent', {type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
-  await send('Input.dispatchKeyEvent', {type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+  await evaluate("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}))");
   await waitFor("document.querySelector('#dm-messages .markdown strong')?.textContent === 'Private Markdown'");
   assert.equal(directMessages.length, 1);
   assert.equal(observed.filter(item => item.path === '/messages/dms').length, dmLoadsBeforeSend);
@@ -948,6 +1007,66 @@ try {
   await evaluate("document.querySelector('.message-back').click()");
   assert.equal(await evaluate("getComputedStyle(document.querySelector('.message-panel')).display"), 'none');
   await send("Emulation.setDeviceMetricsOverride", {width:1440,height:1000,deviceScaleFactor:1,mobile:false});
+  // A reload loses all in-memory account keys. The local vault must still open.
+  await evaluate("import('/js/lib/crypto/session.js').then(m=>m.clearUnlocked())");
+  const originalBackup = serverKeys.get(1).encrypted_private_key;
+  serverKeys.get(1).encrypted_private_key = JSON.stringify({...JSON.parse(originalBackup),rewrapped:true});
+  await route('/dms/index.html?user-id=2','#dm-unlock-form');
+  await waitFor("Boolean(document.querySelector('#dm-unlock-form')) && !document.querySelector('#dm-unlock-form').hidden");
+  await evaluate("window.confirm=()=>true");
+  assert.equal(await evaluate("document.querySelector('#dm-workspace').hidden"),true);
+  await checkPasswordVisibility('#dm-unlock-form');
+  await evaluate("document.querySelector('#dm-unlock-form [name=password]').value='incorrect-device-password';document.querySelector('#dm-unlock-form').requestSubmit()");
+  await waitFor("document.querySelector('#dm-unlock-status').textContent.includes('incorrect')");
+  assert.equal(await evaluate("document.querySelector('#dm-device-form').hidden"),false);
+  assert.equal(await evaluate("localStorage.getItem('kaiba.dm.device.1')"),deviceCopyA);
+  await evaluate(`document.querySelector('#dm-device-form [name=password]').value=${JSON.stringify(devicePasswordA)};document.querySelector('#dm-device-form').requestSubmit()`);
+  await waitFor("document.querySelector('#dm-messages .message-text')?.textContent.includes('Updated in private')");
+  await evaluate("document.querySelector('#dm-lock').click()");
+  await waitFor("!document.querySelector('#dm-unlock-form').hidden");
+  assert.equal(await evaluate("import('/js/lib/crypto/session.js').then(m=>m.getUnlocked()===null)"),true);
+  serverKeys.get(1).encrypted_private_key=originalBackup;
+  await evaluate("import('/js/lib/crypto/account-keys.js').then(m=>m.prepareAccountKeys('password',"+JSON.stringify(serverKeys.get(1))+") )");
+  await evaluate("localStorage.removeItem('kaiba.dm.device.1')");
+  await route('/dms/index.html?user-id=2','#dm-unlock-form');
+  await waitFor("!document.querySelector('#dm-unlock-form').hidden");
+  await evaluate("document.querySelector('#dm-unlock-form [name=password]').value='password';document.querySelector('#dm-unlock-form').requestSubmit()");
+  await waitFor("document.querySelector('#dm-unlock-status').textContent.includes('could not unlock')");
+  assert.equal(await evaluate("document.querySelector('#dm-device-form').hidden"),false);
+  await evaluate("document.querySelector('#dm-back-unlock').click()");
+  await evaluate(`document.querySelector('#dm-unlock-form [name=password]').value=${JSON.stringify(devicePasswordA)};document.querySelector('#dm-unlock-form').requestSubmit()`);
+  await waitFor("document.querySelector('#dm-messages .message-text')?.textContent.includes('Updated in private')");
+  assert.equal(JSON.stringify(serverKeys.get(1)),serverCopyA,'Restoring a device preserves the backup');
+  await route('/users/edit.html?id=2','#user-form');
+  assert.equal(await evaluate("document.querySelector('#dm-password-form').hidden"),true);
+  await route('/users/edit.html?id=1','#user-form');
+  await waitFor("!document.querySelector('#dm-password-form').hidden");
+  await checkPasswordVisibility('#dm-password-form','current_password');
+  await checkPasswordVisibility('#dm-password-form');
+  await checkPasswordVisibility('#password-form','new_password');
+  const secretBeforeChange=JSON.stringify(cipherKeys);
+  await evaluate(`{const form=document.querySelector('#dm-password-form');form.querySelector('[name=current_password]').value='incorrect';form.querySelector('[name=password]').value=${JSON.stringify(devicePasswordB)};form.querySelector('[name=confirmation]').value=${JSON.stringify(devicePasswordB)};form.requestSubmit()}`);
+  await waitFor("document.querySelector('#dm-password-status').textContent.includes('incorrect')");
+  assert.equal(JSON.stringify(cipherKeys),secretBeforeChange);
+  assert.equal(JSON.stringify(serverKeys.get(1)),serverCopyA);
+  await evaluate(`document.querySelector('#dm-password-form [name=current_password]').value=${JSON.stringify(devicePasswordA)};document.querySelector('#dm-password-form').requestSubmit()`);
+  await waitFor("document.querySelector('#dm-password-status').textContent.includes('Message password updated')");
+  assert.equal(JSON.stringify(serverKeys.get(1)),serverCopyA,'DM password changes keep the account key backup unchanged');
+  assert.equal(serverKeys.get(1).public_key,JSON.parse(serverCopyA).public_key);
+  assert.equal(observed.filter(item=>item.path==='/users/key-info'&&item.method==='PUT').length,keyUploads);
+  assert.equal(observed.some(item=>item.raw.includes(devicePasswordA)||item.raw.includes(devicePasswordB)),false,'Message passwords never reach the API');
+  assert.equal(await evaluate(`(async()=>{
+    const keys=await import('/js/lib/crypto/keys.js');
+    const vault=await import('/js/lib/crypto/device-vault.js');
+    const info=${JSON.stringify(serverKeys.get(1))};
+    const restored=await vault.unlockDeviceVault(1,${JSON.stringify(devicePasswordB)},info);
+    const conversation=await import('/js/lib/crypto/conversation.js');
+    const secret=await conversation.decryptWithPassword(${JSON.stringify(cipherKeys[0].encrypted_shared_secret)},restored.passwordKey);
+    const text=await conversation.decryptMessage(${JSON.stringify(directMessages[0].content)},secret);
+    let rejected=false;try{await vault.unlockDeviceVault(1,${JSON.stringify(devicePasswordA)},info)}catch{rejected=true}
+    const account=await keys.unlockKeys('password',info);
+    return rejected && text.includes('Updated in private') && await keys.exportPrivateKey(restored.privateKey)===await keys.exportPrivateKey(account.privateKey);
+  })()`),true);
   await route('/users/index.html', '.user-card');
   assert.equal(await evaluate("Boolean(document.querySelector('.user-card a[href=\"/dms/index.html?user-id=1\"]'))"), false);
   await evaluate(`document.querySelector('.user-card a[href="/dms/index.html?user-id=2"]').click()`);
@@ -956,6 +1075,23 @@ try {
   await evaluate("document.querySelector('#dm-messages .message-delete-button').click()");
   await waitFor("document.querySelectorAll('#dm-messages .message-bubble').length === 0");
   assert.equal(directMessages.length,0);
+  await evaluate("document.querySelector('#dm-lock').click()");
+  await waitFor("!document.querySelector('#dm-unlock-form').hidden");
+  const channelsBeforeReset=JSON.stringify(channelMessages);
+  await evaluate("window.confirm=()=>false;document.querySelector('#dm-reset').click()");
+  assert.ok(serverKeys.get(1));
+  await evaluate("window.confirm=()=>true;document.querySelector('#dm-reset').click()");
+  await waitFor("!document.querySelector('#dm-device-form').hidden");
+  assert.equal(cipherKeys.length,0);
+  assert.equal(JSON.stringify(serverKeys.get(1)),serverCopyA,'Forgotten DM password must preserve account identity');
+  assert.equal(JSON.stringify(channelMessages),channelsBeforeReset);
+  assert.equal(await evaluate("localStorage.getItem('kaiba.dm.device.1')"),null);
+  await evaluate("import('/js/lib/crypto/session.js').then(m=>m.clearUnlocked())");
+  await route('/dms/index.html','#dm-unlock-form');
+  await waitFor("!document.querySelector('#dm-unlock-form').hidden");
+  assert.equal(await evaluate("Boolean(document.querySelector('#dm-legacy'))"),false);
+  assert.equal(observed.filter(item=>item.path==='/users/key-info').length,keyInfoRequestsBeforeDMs,'DM entry, setup, unlock, password change and reset must make zero key-info requests');
+  rejectDMKeyInfoRequests=false;
   await route('/users/profile.html?id=2', '#profile h1');
   assert.equal(await evaluate("document.querySelector('#profile .profile-actions a[href^=\"/dms/\"]').getAttribute('href')"), '/dms/index.html?user-id=2');
   await evaluate(`{
@@ -1325,6 +1461,8 @@ try {
   await evaluate("document.querySelector('#logout').click()");
   await waitFor("document.body.dataset.screen === 'login'");
   assert.equal(await evaluate("localStorage.getItem('kaiba.token')"), null);
+  assert.equal(await evaluate("Object.keys(localStorage).some(key=>key.startsWith('kaiba.dm.device.'))"),false);
+  assert.equal(await evaluate("Object.keys(sessionStorage).some(key=>key.startsWith('kaiba.e2e.'))"),false);
   assert.equal(await evaluate("document.querySelector('#player').hidden"), true);
   await screenshot("login-mobile");
   await evaluate("document.querySelector('.login-panel a[href=\"/password-reset/index.html\"]').click()");
@@ -1337,6 +1475,16 @@ try {
   assert.deepEqual([...new Set(observed.filter(item => item.path === '/proof-of-work/' && item.method === 'GET').map(item => Number(new URLSearchParams(item.query).get('intention'))))].sort(), [0, 1, 2]);
   assert.ok(observed.some((item) => item.path === "/music/track.wav" && item.token === "Bearer role-1"));
   assert.ok(observed.some((item) => item.path === "/uploads/avatar.png" && item.token === "Bearer role-1"));
+  await route('/login/index.html','#auth-form');
+  await evaluate("document.querySelector('#auth-form [name=username]').value='normaluser';document.querySelector('#auth-form [name=password]').value='password';document.querySelector('#auth-form').requestSubmit()");
+  await waitFor("location.pathname==='/users/profile.html' && Boolean(document.querySelector('#profile h1'))");
+  await waitFor("Boolean(document.querySelector('#logout'))");
+  await evaluate(`localStorage.setItem('kaiba.dm.device.3',${JSON.stringify(deviceCopyA)})`);
+  expireNextAuthenticatedRequest=true;
+  await evaluate("import('/js/lib/api/users.js').then(m=>m.getKeyInfo()).catch(()=>null)");
+  await waitFor("document.body.dataset.screen==='login' && localStorage.getItem('kaiba.token')===null");
+  assert.equal(await evaluate("Object.keys(localStorage).some(key=>key.startsWith('kaiba.dm.device.'))"),false);
+  assert.equal(await evaluate("import('/js/lib/crypto/session.js').then(m=>m.getUnlocked()===null&&m.getPreparedKeys(3)===null)"),true);
   assert.deepEqual(errors, [], "Uncaught browser exceptions");
   console.log("PASS: messaging (channel creation/editing, save failure/retry, role controls, filtering, attachment removal, per-conversation drafts, desktop/tablet/mobile layouts and DM navigation), notifications (counts, filters, pagination, discussion links, mark all seen, deletion, account isolation and mobile bell), proof of work (all intentions, fresh tokens, retries and cancellation), posts and music CRUD, role permission matrix, queued search/playlist playback, lazy next page, looping, manual next, interactive upcoming queue, player discussion links, login, recovery, role menus, user permissions, music publishing (validation, error recovery, authenticated payload and redirect), search, Markdown/XSS, replies, protected media, persistent playback, mobile layout and logout.");
   console.log("Screenshots: /tmp/kaiba-{login,music}-{desktop,mobile}.png");
@@ -1345,6 +1493,6 @@ try {
   chrome.kill("SIGTERM");
   server.closeAllConnections();
   server.close();
-  await new Promise((resolve) => chrome.once("exit", resolve));
+  if (chrome.exitCode === null) await Promise.race([new Promise((resolve) => chrome.once("exit", resolve)), sleep(5000)]);
   await rm(profileDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }

@@ -86,3 +86,7 @@ export function deleteFileUpload(id: number): Promise<{ message: string; message
 export function editMessage(id: number, content: string): Promise<{ message: string; message_data: Message }> {
   return request("/messages/modify-message", { method: "PUT", body: { id, content } });
 }
+
+export function resetMessagePassword(): Promise<{message:string}> {
+  return request("/messages/password/reset", {method:"POST",body:{confirmation:"DELETE MY DMS"}});
+}

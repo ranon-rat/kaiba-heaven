@@ -22,6 +22,7 @@ import { mountProfile, mountUserEditor, mountUsers } from "./pages/users.js";
 import { mountNotifications } from "./pages/notifications.js";
 import { mountDMs } from "./pages/dms.js";
 import { mountChannels } from "./pages/channels.js";
+import { clearDeviceVaults } from "./lib/crypto/device-vault.js";
 import { clearUnlocked } from "./lib/crypto/session.js";
 import { refreshNotificationCount } from "./lib/ui/notification-count.js";
 
@@ -94,8 +95,10 @@ async function mountPage(): Promise<void> {
     }
     const expired = error instanceof Error && "status" in error && error.status === 401;
     if (expired) {
+      if (expiringSession) return;
       clearToken();
       clearUnlocked();
+      clearDeviceVaults();
       stopPlayer();
       if (!isPublic) {
         await navigate("/login/index.html");
@@ -207,6 +210,7 @@ find<HTMLButtonElement>("#logout").addEventListener("click", () => {
   void logout().then(async () => {
     clearToken();
     clearUnlocked();
+    clearDeviceVaults();
     stopPlayer();
     await navigate("/login/index.html");
   }).catch((error: unknown) => {
@@ -217,12 +221,21 @@ find<HTMLButtonElement>("#logout").addEventListener("click", () => {
 });
 window.addEventListener("storage", (event) => {
   if (event.key === tokenKey) {
-    if (!event.newValue) {
-      clearUnlocked();
-    }
+    clearUnlocked();
+    if (!event.newValue) clearDeviceVaults();
     stopPlayer();
-    void mountPage();
+    void navigate(location.href);
   }
+});
+let expiringSession = false;
+document.addEventListener("auth:expired", () => {
+  if (expiringSession) return;
+  expiringSession = true;
+  clearToken();
+  clearUnlocked();
+  clearDeviceVaults();
+  stopPlayer();
+  void navigate("/login/index.html").finally(() => { expiringSession = false; });
 });
 document.addEventListener("page:ready", () => {
   void mountPage();

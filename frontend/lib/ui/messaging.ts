@@ -43,6 +43,13 @@ export function setupMessaging(prefix: "channel" | "dm"): { open(id: number): vo
     renderFiles();
   });
   textarea.addEventListener("input", resize);
+  textarea.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" || event.shiftKey || event.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    const send = find<HTMLButtonElement>('button[type="submit"]', form);
+    if (event.repeat || send.disabled || (!textarea.value.trim() && !input.files?.length)) return;
+    form.requestSubmit(send);
+  });
   let composerWidth = 0;
   const observer = new ResizeObserver(([entry]) => {
     if (entry && entry.contentRect.width > 0 && entry.contentRect.width !== composerWidth) {

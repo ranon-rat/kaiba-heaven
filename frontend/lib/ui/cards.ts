@@ -67,7 +67,7 @@ export function postCard(post: Post): HTMLElement {
   return card;
 }
 
-export function userCard(user: User): HTMLElement {
+export function userCard(user: User, viewer: User): HTMLElement {
   const card = element("article", "user-card");
   const cover = link("", `/users/profile.html?id=${user.id}`, "user-card-banner");
   cover.append(image(user.profile_banner_url, "", "banner-image"));
@@ -78,6 +78,14 @@ export function userCard(user: User): HTMLElement {
   info.append(element("p", "muted small", `@${user.username}`));
   if (user.disable) {
     info.append(element("span", "tag tag-category", "Disabled"));
+  }
+  if (user.id !== viewer.id && !user.disable) {
+    const actions = element("div", "card-actions");
+    const message = link("Message", `/dms/index.html?user-id=${user.id}`, "button button-small button-secondary");
+    message.prepend(icon("message"));
+    message.setAttribute("aria-label", `Message @${user.username}`);
+    actions.append(message);
+    info.append(actions);
   }
   card.append(cover, info);
   return card;

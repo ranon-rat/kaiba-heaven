@@ -13,6 +13,7 @@ import (
 
 	"uuid"
 
+	"github.com/gabriel-vasile/mimetype"
 	"github.com/gofiber/fiber/v3"
 	"github.com/ranon-rat/kaiba-heaven/src/domain/consts"
 	"github.com/ranon-rat/kaiba-heaven/src/domain/filetypes"
@@ -199,7 +200,13 @@ func sniffContentType(source io.Reader) (string, error) {
 		return "", err
 	}
 	sample = sample[:n]
-	return http.DetectContentType(sample), nil
+	contentType := http.DetectContentType(sample)
+	if contentType == "application/octet-stream" {
+		// The standard sniffer only recognizes MP4 brands prefixed with "mp4".
+		// Inspect the container signature for other ISO BMFF brands (isom/avc1).
+		contentType = mimetype.Detect(sample).String()
+	}
+	return contentType, nil
 }
 
 // DeleteURLs removes local uploads. Callers must check permissions and use

@@ -21,6 +21,7 @@ import {
 } from "../lib/crypto/session.js";
 import { dateLabel, element, errorMessage, find, formValue, notice, submit } from "../lib/dom.js";
 import { image } from "../lib/media.js";
+import { markdown } from "../lib/markdown.js";
 import { attachments } from "../lib/ui/attachments.js";
 import { createMessageFeed, type MessageFeed } from "../lib/ui/message-feed.js";
 import { messageBack, setupMessaging } from "../lib/ui/messaging.js";
@@ -180,14 +181,14 @@ function messageNode(message: Message): HTMLElement {
     element("strong", "", `@${message.from_username ?? "member"}`),
     element("time", "", new Date(message.created_at).toLocaleString()),
   );
-  const text = element("p", "message-text", "Decrypting…");
+  const text = element("div", "message-text markdown", "Decrypting…");
   article.append(meta, text);
   if (message.files_urls) {
     article.append(attachments(message.files_urls, message.files_types));
   }
   void decryptContent(message).then((content) => {
     if (article.isConnected) {
-      text.textContent = content;
+      text.replaceChildren(markdown(content));
     }
   });
   return article;

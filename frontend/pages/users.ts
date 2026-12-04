@@ -29,7 +29,7 @@ export function mountUsers(viewer: User): void {
       desc: true,
     });
     return { items: result.users ?? [], hasMore: result.hasMore };
-  }, userCard);
+  }, (user) => userCard(user, viewer));
 }
 
 export async function mountProfile(viewer: User): Promise<void> {
@@ -51,6 +51,9 @@ export async function mountProfile(viewer: User): Promise<void> {
   title.append(element("p", "muted", `@${user.username}`));
   identity.append(image(user.profile_picture_url, user.username, "avatar avatar-profile"), title);
   const actions = element("div", "profile-actions");
+  if (user.id !== viewer.id && !user.disable) {
+    actions.append(link("Message", `/dms/index.html?user-id=${user.id}`, "button button-secondary"));
+  }
   if (canEditUser(viewer, user)) {
     actions.append(link("Edit profile", `/users/edit.html?id=${user.id}`, "button button-secondary"));
   }

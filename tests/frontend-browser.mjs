@@ -107,6 +107,9 @@ notifications.push({id:21, user_id:1, content:'Already seen reply', redirect_to:
 notifications.push({id:101, user_id:3, content:'A reply to your track', redirect_to:'/music/comments.html?id=1#discussion', seen:false, created_at:'2026-11-26T12:00:00Z'});
 const channels = [{id:1, name:'general', description:'General channel'}];
 let failChannelSave = false;
+let fixturePublicKey = null;
+const directMessages = [];
+const cipherKeys = [];
 const channelMessages = Array.from({length:25}, (_, index) => ({
   id:index + 1, from_id:1, towards_id:null, to_channel:1, content:`Message ${index + 1}`,
   created_at:`2026-11-26T12:00:${String(index).padStart(2, '0')}Z`, from_username:'superadmin',
@@ -220,7 +223,7 @@ const server = createServer(async (req, res) => {
       json(user(role));
     } else if (pathname === "/users/individual") {
       const id = Number(url.searchParams.get("id")) || role;
-      json(id === 4 ? { ...user(2), id: 4, username: 'otheradmin' } : user(id));
+      json(id === 4 ? { ...user(2), id: 4, username: 'otheradmin' } : {...user(id), public_key:fixturePublicKey});
     } else if (pathname === "/users/search") {
       json({ users: [user(1), user(2), user(3)], hasMore: false });
     } else if (pathname === "/users/key-info") {
@@ -248,17 +251,29 @@ const server = createServer(async (req, res) => {
         created_at: "2026-11-26T12:00:00Z", updated_at: "2026-11-26T12:00:00Z",
       });
     } else if (pathname === "/messages/dms") {
-      json([]);
+      const peer = Number(url.searchParams.get('towards_id'));
+      json(directMessages.filter(item => (item.from_id === role && item.towards_id === peer) || (item.from_id === peer && item.towards_id === role)).slice().reverse());
     } else if (pathname === "/messages/channels") {
       const page = Number(url.searchParams.get("page")) || 1;
       const sorted = channelMessages.filter(item => item.to_channel === Number(url.searchParams.get('channel_id'))).sort((left, right) => right.id - left.id);
       json(sorted.slice((page - 1) * 18, page * 18));
     } else if (pathname === "/messages/new-message" && req.method === "POST") {
-      json({ message: "done", id: channelMessages.length + 1 });
+      const data = await new Response(Buffer.concat(chunks), {headers:{"Content-Type":req.headers['content-type']}}).formData();
+      const target = data.has('to_channel') ? channelMessages : directMessages;
+      const message = {id:target.length + 1, from_id:role, from_username:user(role).username,
+        towards_id:data.has('towards_id') ? Number(data.get('towards_id')) : null,
+        to_channel:data.has('to_channel') ? Number(data.get('to_channel')) : null,
+        content:String(data.get('content')), created_at:'2026-11-26T13:00:00Z', files_urls:'', files_ids:'', files_types:''};
+      target.push(message);
+      json({ message: "done", id: message.id });
     } else if (pathname === "/messages/talked-to") {
       json([]);
+    } else if (pathname === "/messages/cipherkey/new") {
+      const key = {id:cipherKeys.length + 1, from_id:role, ...JSON.parse(raw)};
+      cipherKeys.push(key);
+      json(key);
     } else if (pathname === "/messages/cipherkeys/get-all") {
-      json([]);
+      json(cipherKeys.filter(key => key.from_id === role || key.towards_id === role));
     } else if (pathname === "/music/new" && req.method === "POST") {
       const input = JSON.parse(raw);
       await sleep(250);
@@ -618,10 +633,10 @@ try {
   }
   await route("/channels/index.html?channel-id=1", "#channel-messages .message-bubble");
   await waitFor("document.querySelectorAll('#channel-messages .message-bubble').length === 18");
-  assert.equal(await evaluate("document.querySelector('#channel-messages .message-bubble:last-child .message-text').textContent"), "Message 25");
+  assert.equal(await evaluate("document.querySelector('#channel-messages .message-bubble:last-child .message-text').textContent.trim()"), "Message 25");
   await evaluate("document.querySelector('#channel-messages').scrollTop = 0; document.querySelector('#channel-messages').dispatchEvent(new Event('scroll'))");
   await waitFor("document.querySelectorAll('#channel-messages .message-bubble').length === 25");
-  assert.equal(await evaluate("document.querySelector('#channel-messages .message-bubble:first-child .message-text').textContent"), "Message 1");
+  assert.equal(await evaluate("document.querySelector('#channel-messages .message-bubble:first-child .message-text').textContent.trim()"), "Message 1");
   const olderRequests = observed.filter(item => item.path === '/messages/channels' && item.query.includes('page=2')).length;
   await evaluate("document.querySelector('#channel-messages').scrollTop = 0; document.querySelector('#channel-messages').dispatchEvent(new Event('scroll'))");
   await sleep(300);
@@ -629,6 +644,21 @@ try {
   await evaluate(`document.querySelector('#channel-form [name=content]').value='A channel reply'; document.querySelector('#channel-form').requestSubmit()`);
   await waitFor("document.querySelector('#channel-status').textContent === 'Message sent.'");
   assert.ok(observed.some(item => item.path === '/messages/new-message' && item.method === 'POST'));
+  // Exercise actual key defaults (including a real Shift+Enter newline), IME and repeat guards.
+  const channelSends = observed.filter(item => item.path === '/messages/new-message').length;
+  await evaluate("document.querySelector('#channel-form textarea').focus()");
+  await send('Input.insertText', {text:'**Keyboard message**'});
+  await send('Input.dispatchKeyEvent', {type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13,modifiers:8,text:'\r'});
+  await send('Input.dispatchKeyEvent', {type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13,modifiers:8});
+  assert.equal(await evaluate("document.querySelector('#channel-form textarea').value"), '**Keyboard message**\n');
+  await evaluate(`document.querySelector('#channel-form textarea').dispatchEvent(new KeyboardEvent('keydown', {key:'Enter',isComposing:true,bubbles:true,cancelable:true})); document.querySelector('#channel-form textarea').dispatchEvent(new KeyboardEvent('keydown', {key:'Enter',repeat:true,bubbles:true,cancelable:true}))`);
+  assert.equal(observed.filter(item => item.path === '/messages/new-message').length, channelSends);
+  await send('Input.insertText', {text:'[bad](javascript:alert(1)) <img src=x onerror=window.messageXSS=true>'});
+  await send('Input.dispatchKeyEvent', {type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+  await send('Input.dispatchKeyEvent', {type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+  await waitFor("document.querySelector('#channel-messages .message-bubble:last-child .markdown strong')?.textContent === 'Keyboard message'");
+  assert.equal(observed.filter(item => item.path === '/messages/new-message').length, channelSends + 1);
+  assert.equal(await evaluate("Boolean(document.querySelector('#channel-messages .message-text img, #channel-messages .message-text script, #channel-messages .message-text a[href^=javascript]')) || window.messageXSS === true"), false);
   await screenshot('channels-desktop');
   await evaluate("document.querySelector('#channel-add').click()");
   assert.equal(await evaluate("document.querySelector('#channel-editor').open"), true);
@@ -673,6 +703,7 @@ try {
   }
 
   await send("Emulation.setDeviceMetricsOverride", {width:1440,height:1000,deviceScaleFactor:1,mobile:false});
+  fixturePublicKey = await evaluate("sessionStorage.getItem('kaiba.e2e.public')");
   await route("/dms/index.html", "#dm-workspace");
   await waitFor("!document.querySelector('#dm-workspace').hidden");
   await waitFor("document.querySelector('#dm-conversations').textContent.includes('No conversations')");
@@ -680,6 +711,15 @@ try {
   await waitFor("document.querySelectorAll('#dm-search-results .conversation-row').length === 2");
   await evaluate("document.querySelector('#dm-search-results .conversation-row').click()");
   await waitFor("!document.querySelector('#dm-form').hidden && document.querySelector('#dm-messages').textContent.includes('Say hello')");
+  const dmMarkdown = '**Private Markdown**\n\n[unsafe](javascript:alert(1)) <script>window.messageXSS=true</script>\n\n' + codeFence + 'javascript\nconst value = 42;\n' + codeFence;
+  await evaluate(`document.querySelector('#dm-form textarea').value=${JSON.stringify(dmMarkdown)}; document.querySelector('#dm-form textarea').focus()`);
+  await send('Input.dispatchKeyEvent', {type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+  await send('Input.dispatchKeyEvent', {type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+  await waitFor("document.querySelector('#dm-messages .markdown strong')?.textContent === 'Private Markdown'");
+  assert.equal(directMessages.length, 1);
+  assert.equal(directMessages[0].content.includes('Private Markdown'), false, 'DM text reaches the API encrypted');
+  assert.equal(await evaluate("Boolean(document.querySelector('#dm-messages .markdown script, #dm-messages .markdown [onerror], #dm-messages .markdown a[href^=javascript]')) || window.messageXSS === true"), false);
+  assert.equal(await evaluate("Boolean(document.querySelector('#dm-messages .markdown pre code.hljs'))"), true);
   await screenshot('dms-desktop');
   await send("Emulation.setDeviceMetricsOverride", {width:390,height:844,deviceScaleFactor:1,mobile:true});
   assert.equal(await evaluate("document.documentElement.scrollWidth <= innerWidth"), true);
@@ -687,6 +727,13 @@ try {
   await evaluate("document.querySelector('.message-back').click()");
   assert.equal(await evaluate("getComputedStyle(document.querySelector('.message-panel')).display"), 'none');
   await send("Emulation.setDeviceMetricsOverride", {width:1440,height:1000,deviceScaleFactor:1,mobile:false});
+  await route('/users/index.html', '.user-card');
+  assert.equal(await evaluate("Boolean(document.querySelector('.user-card a[href=\"/dms/index.html?user-id=1\"]'))"), false);
+  await evaluate(`document.querySelector('.user-card a[href="/dms/index.html?user-id=2"]').click()`);
+  await waitFor("location.search === '?user-id=2' && !document.querySelector('#dm-form')?.hidden && document.querySelector('#dm-chat-header small')?.textContent === '@adminuser'");
+  await waitFor("document.querySelector('#dm-messages .markdown strong')?.textContent === 'Private Markdown'");
+  await route('/users/profile.html?id=2', '#profile h1');
+  assert.equal(await evaluate("document.querySelector('#profile .profile-actions a[href^=\"/dms/\"]').getAttribute('href')"), '/dms/index.html?user-id=2');
   await route('/users/edit.html?id=3', '#password-form');
   await waitFor("!document.querySelector('#password-form').hidden");
   await evaluate(`document.querySelector('#password-form [name=new_password]').value='new-password'; document.querySelector('#password-form [name=confirmation]').value='new-password'; document.querySelector('#password-form').requestSubmit()`);

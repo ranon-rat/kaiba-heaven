@@ -6,6 +6,7 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/limiter"
+	"github.com/gofiber/fiber/v3/middleware/logger"
 	"github.com/gofiber/fiber/v3/middleware/static"
 	catkeysC "github.com/ranon-rat/kaiba-heaven/src/controllers/catkeys"
 	channelsC "github.com/ranon-rat/kaiba-heaven/src/controllers/channels"
@@ -44,6 +45,8 @@ func newApp(repos *domain.Repositories) *fiber.App {
 	}
 	app := fiber.New(fiber.Config{
 		UnescapePath: true,
+		// Allow all four 20 MiB attachments plus multipart fields and boundaries.
+		BodyLimit: localfiles.MaxUploadBytes + (1 << 20),
 	})
 	middlewares.Setup(repos)
 	notifier.Setup(repos)
@@ -66,6 +69,10 @@ func newApp(repos *domain.Repositories) *fiber.App {
 		static.New(
 			path.Join(consts.DirRoot, localfiles.UploadsURLRoot),
 			uploadsConfig))
+	app.Use(logger.New(logger.Config{
+		Format: "${time} | ${status} | ${latency} | ${method} | ${path}?${queryParams}\n",
+	}))
+
 	passwordResetsC.Setup(app, repos)
 	musicC.Setup(app, repos)
 	catkeysC.Setup(app, repos)

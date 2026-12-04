@@ -269,6 +269,7 @@ func TestSaveAttachmentsReturnsTypesAndKeepsTextExtensions(t *testing.T) {
 	wantTypes := map[string]filetypes.FileType{
 		"photo.png":  filetypes.Image,
 		"manual.pdf": filetypes.Doc,
+		"clip.mp4":   filetypes.Video,
 		"main.go":    filetypes.Text,
 		"index.html": filetypes.Text,
 		"style.css":  filetypes.Text,
@@ -282,6 +283,8 @@ func TestSaveAttachmentsReturnsTypesAndKeepsTextExtensions(t *testing.T) {
 			{name: "index.html", data: []byte("<!DOCTYPE html><html><body>hello</body></html>")},
 		},
 		{
+			// MP4 containers need not include an mp4-prefixed compatible brand.
+			{name: "clip.mp4", data: append([]byte{0, 0, 0, 24}, []byte("ftypisom\x00\x00\x00\x00isomavc1")...)},
 			{name: "style.css", data: []byte("body { color: red; }\n")},
 			{name: "README.md", data: []byte("# Title\n")},
 		},

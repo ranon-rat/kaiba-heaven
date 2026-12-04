@@ -6,6 +6,7 @@ import { Role } from "../lib/api/roles.js";
 import type { User } from "../lib/api/types.js";
 import { element, errorMessage, find, formValue, notice, submit } from "../lib/dom.js";
 import { image } from "../lib/media.js";
+import { markdown } from "../lib/markdown.js";
 import { attachments } from "../lib/ui/attachments.js";
 import { createMessageFeed, type MessageFeed } from "../lib/ui/message-feed.js";
 import { messageBack, setupMessaging } from "../lib/ui/messaging.js";
@@ -29,7 +30,8 @@ function messageNode(message: Message): HTMLElement {
     element("strong", "", `@${message.from_username ?? "member"}`),
     element("time", "", new Date(message.created_at).toLocaleString()),
   );
-  const text = element("p", "message-text", message.content ?? "");
+  const text = element("div", "message-text markdown");
+  text.append(markdown(message.content ?? ""));
   article.append(meta, text);
   if (message.files_urls) {
     article.append(attachments(message.files_urls, message.files_types));

@@ -73,10 +73,9 @@
 .message-file { display: inline-block; padding: 8px; border: 1px solid var(--line); color: var(--white); font-size: .7rem; overflow-wrap: anywhere; }
 .message-composer { padding: 12px 16px 10px; border-top: 1px solid var(--line); flex-shrink: 0; }
 .composer-bar { display: flex; gap: 8px; align-items: flex-end; padding: 6px; background: #1a171d; border: 1px solid #40323d; }
-.composer-bar:focus-within { border-color: #a75c6a; }
 .message-input { flex: 1; min-width: 0; }
 .message-input textarea { display: block; width: 100%; background: transparent; border: 0; min-height: 44px; max-height: 144px; padding: 11px 4px; resize: none; font-size: .82rem; }
-.message-input textarea:focus-visible { outline-offset: -2px; }
+.message-input textarea:focus { outline: none; }
 .composer-bar .icon-button { border: 0; flex-shrink: 0; }
 .composer-bar .attach-button { color: var(--muted); }
 .composer-bar .attach-button:hover { color: var(--white); background: #29232c; }

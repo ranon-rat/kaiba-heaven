@@ -17,13 +17,15 @@ type RepoDB interface {
 	//
 	GetMessagesFromDirectMessage(*GetDirectMessages) ([]Message, error)
 	// after we have that done lets add new stuff
-	NewMessageFiles([]NewMessageFile) error
+	NewMessageFiles(messageID int, files []NewMessageFile) ([]int, error)
 	DeleteMessageFile(byID int, id int) error
 	// now the cipherKey stuff
 	// maybe the new cipher key should update this?
 	// that might be ideal specially if i am keeping the password
 	// this should be updating the cipher key
-	NewCipherKey(*NewCipherKey) error
+	NewCipherKey(*NewCipherKey) (int, error)
 	GetAllCipherKeysByID(fromID int) ([]CipherKey, error)
-	UpdateVariousCipherKeys(fromID int, cipherkeys []CipherKey) error
+	UpdateVariousCipherKeys(fromID int, cipherkeys []UpdateCipherKey) error
+	//
+	GetTalkedTo(fromID int) ([]WhoTalkedTo, error)
 }

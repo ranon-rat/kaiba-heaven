@@ -1,9 +1,13 @@
 package messagesDB
 
-import "github.com/ranon-rat/kaiba-heaven/src/domain/messages"
+import (
+	"errors"
+
+	"github.com/ranon-rat/kaiba-heaven/src/domain/messages"
+)
 
 // NewCipherKey implements [messages.RepoDB].
-func (m *MessagesDB) NewCipherKey(cipherkey *messages.NewCipherKey) error {
+func (m *MessagesDB) NewCipherKey(cipherkey *messages.NewCipherKey) (int, error) {
 	// a new cipher key must be generated when you are trying to talk with someone
 	query := `
 	INSERT INTO dm_cipher_keys(
@@ -18,9 +22,20 @@ func (m *MessagesDB) NewCipherKey(cipherkey *messages.NewCipherKey) error {
 		:cipher_key,
 		:encrypted_shared_secret
 	)
+	RETURNING ID
 	`
-	_, err := m.db.NamedExec(query, cipherkey)
-	return err
+	row, err := m.db.NamedQuery(query, cipherkey)
+	if err != nil {
+		return 0, err
+	}
+	if !row.Next() {
+		return 0, errors.New("wtf?")
+	}
+	var id int
+	if err := row.Scan(&id); err != nil {
+		return 0, err
+	}
+	return id, nil
 }
 
 // GetAllCipherKeysByID implements [messages.RepoDB].
@@ -34,7 +49,7 @@ func (m *MessagesDB) GetAllCipherKeysByID(fromID int) ([]messages.CipherKey, err
 }
 
 // UpdateVariousCipherKeys implements [messages.RepoDB].
-func (m *MessagesDB) UpdateVariousCipherKeys(fromID int, cipherkeys []messages.CipherKey) error {
+func (m *MessagesDB) UpdateVariousCipherKeys(fromID int, cipherkeys []messages.UpdateCipherKey) error {
 	query := `
 	UPDATE dm_cipher_keys
 	SET 

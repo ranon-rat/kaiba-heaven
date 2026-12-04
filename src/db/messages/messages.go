@@ -77,7 +77,8 @@ const BaseMessageSelector = `
 WITH files AS(
 	SELECT 
 		fm.message_id,
-		GROUP_CONCAT(fm.file_url,', ') as file_urls
+		GROUP_CONCAT(fm.file_url,', ') as file_urls,
+		GROUP_CONCAT(fm.id,', ') as file_ids
 	FROM messages_files fm 
 	GROUP BY fm.message_id
 )
@@ -138,4 +139,44 @@ func (m *MessagesDB) GetMessagesFromDirectMessage(get *messages.GetDirectMessage
 	}
 	return out, nil
 
+}
+
+// GetTalkedTo implements [messages.RepoDB].
+func (m *MessagesDB) GetTalkedTo(fromID int) ([]messages.WhoTalkedTo, error) {
+	const query = `
+    WITH ranked AS (
+	    SELECT
+	        m.created_at,
+	        m.content,
+	        m.from_id,
+	        m.towards_id,
+	        m.id,
+	        CASE WHEN m.from_id = ?1 THEN m.towards_id ELSE m.from_id END AS other_user_id,
+	        ROW_NUMBER() OVER (
+	            PARTITION BY CASE WHEN m.from_id = ?1 THEN m.towards_id ELSE m.from_id END
+	            ORDER BY m.created_at DESC, m.id DESC
+	        ) AS rn
+	    FROM messages m
+	    WHERE (m.from_id = ?1 OR m.towards_id = ?1)
+	      AND m.to_channel IS NULL
+	)
+	SELECT
+	    r.created_at AS last_message_at,
+	    u.id,
+	    u.username,
+	    u.name,
+	    u.profile_picture_url,
+	    r.content,
+	    r.from_id,
+	    r.towards_id
+	FROM ranked r
+	JOIN users u ON u.id = r.other_user_id
+	WHERE r.rn = 1
+	ORDER BY r.created_at DESC, r.id DESC;
+    `
+	out := []messages.WhoTalkedTo{}
+	if err := m.db.Select(&out, query, fromID); err != nil {
+		return nil, fmt.Errorf("GetTalkedTo(%d): %w", fromID, err)
+	}
+	return out, nil
 }

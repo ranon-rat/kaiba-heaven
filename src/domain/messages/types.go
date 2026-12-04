@@ -20,10 +20,11 @@ type NewMessageFile struct {
 // after I upload i will be doing all of this
 type NewMessage struct {
 	MessageUploads
-	FromID    int     `json:"from_id" form:"from_id" db:"from_id"`
-	TowardsID *int    `json:"towards_id" form:"from_id" db:"towards_id"`
-	ToChannel *int    `json:"to_channel" form:"to_channel" db:"to_channel"`
-	Content   *string `json:"content" form:"content" db:"content" validate:"max=10000"`
+	FromID       int       `json:"from_id" form:"from_id" db:"from_id"`
+	TowardsID    *int      `json:"towards_id" form:"from_id" db:"towards_id"`
+	ToChannel    *int      `json:"to_channel" form:"to_channel" db:"to_channel"`
+	Content      *string   `json:"content" form:"content" db:"content" validate:"max=10000"`
+	NewCipherKey CipherKey `json:"cipher_key" db:"-"`
 }
 
 // obviously when updating i will not be managing the uploads
@@ -38,6 +39,7 @@ type Message struct {
 	FromUsername *string   `json:"from_username" db:"from_username"`
 	CreatedAt    time.Time `json:"created_at" db:"file_url"`
 	FilesURLs    string    `json:"files_urls" db:"file_urls"`
+	FilesIDs     string    `json:"files_ids" db:"file_ids"`
 }
 
 // when you want to start a new conversation with someone
@@ -57,4 +59,20 @@ type UpdateCipherKey struct {
 	ID                    int    `json:"id" db:"id"`
 	FromID                int    `json:"from_id" db:"from_id"`
 	EncryptedSharedSecret string `json:"encrypted_shared_secret" db:"encrypted_shared_secret"`
+}
+
+type WhoTalkedTo struct {
+	UserID         int       `json:"user_id" db:"user_id"`
+	Username       string    `json:"username" db:"username"`
+	Name           string    `json:"name" db:"name"`
+	ProfilePicture string    `json:"profile_picture_url" db:"profile_picture_url"`
+	LastMessage    string    `json:"last_message" db:"last_message"`
+	CreatedAt      time.Time `json:"last_message_at" db:"last_message_at"`
+	From           int       `json:"from_id" db:"from_id"`
+	Towards        int       `json:"towards_id" db:"towards_id"`
+}
+
+type DirectMessageEvent struct {
+	NewMessage   Message   `json:"incoming_message"`
+	NewCipherKey CipherKey `json:"cipher_key"`
 }

@@ -36,10 +36,11 @@
 - [ ] messages
   - [x] db definition
   - [x] db
-  - [ ] routes
+  - [x] dms who are you talking to
+  - [x] routes
   - [ ] frontend
 - [ ] shared secrets between people and cipher keys
   - [x] db definition
   - [x] db
-  - [ ] routes
+  - [x] routes
   - [ ] frontend

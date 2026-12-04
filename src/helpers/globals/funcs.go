@@ -3,6 +3,7 @@ package globalsH
 import (
 	"log"
 
+	"github.com/gofiber/contrib/v3/websocket"
 	"github.com/gofiber/fiber/v3"
 	"github.com/ranon-rat/kaiba-heaven/src/domain/consts"
 	"github.com/ranon-rat/kaiba-heaven/src/domain/users"
@@ -18,6 +19,20 @@ func GetAccountJWT(ctx fiber.Ctx) (*users.AccountJWT, bool) {
 
 func GetUser(ctx fiber.Ctx) (*users.BasicUserInfo, bool) {
 	acc, exists := GetAccountJWT(ctx)
+	if !exists {
+		return nil, false
+	}
+	return &acc.BasicUserInfo, true
+}
+func GetAccountJWTWebsocket(conn *websocket.Conn) (*users.AccountJWT, bool) {
+	user, exists := conn.Locals("user").(*users.AccountJWT)
+	if user == nil {
+		return nil, false
+	}
+	return user, exists
+}
+func GetUserWebsocket(conn *websocket.Conn) (*users.BasicUserInfo, bool) {
+	acc, exists := GetAccountJWTWebsocket(conn)
 	if !exists {
 		return nil, false
 	}

@@ -22,6 +22,7 @@ import {
 import { dateLabel, element, errorMessage, find, formValue, notice, submit } from "../lib/dom.js";
 import { image } from "../lib/media.js";
 import { markdown } from "../lib/markdown.js";
+import { messageActions } from "../lib/ui/message-actions.js";
 import { attachments } from "../lib/ui/attachments.js";
 import { createMessageFeed, type MessageFeed } from "../lib/ui/message-feed.js";
 import { messageBack, setupMessaging } from "../lib/ui/messaging.js";
@@ -183,9 +184,27 @@ function messageNode(message: Message): HTMLElement {
   );
   const text = element("div", "message-text markdown", "Decrypting…");
   article.append(meta, text);
+  const actions = message.from_id === viewer.id ? messageActions(message, {
+    read: async () => {
+      if (!message.content) return "";
+      const secret = secretFor(message);
+      if (!secret) throw new Error("Unlock this conversation before editing the message.");
+      return decryptMessage(message.content, secret);
+    },
+    encode: async (content: string) => {
+      if (!message.towards_id) throw new Error("Message recipient is unavailable.");
+      return encryptMessage(content, await ensureOutgoingSecret(message.towards_id));
+    },
+    changed: (updated) => {
+      if (updated.event === "deleted") feed?.remove(updated.id);
+      else feed?.update(updated);
+    },
+    removed: (id) => feed?.remove(id),
+  }) : null;
   if (message.files_urls) {
-    article.append(attachments(message.files_urls, message.files_types));
+    article.append(attachments(message.files_urls, message.files_types, actions ? { ids: message.files_ids, remove: actions.removeFile } : undefined));
   }
+  if (actions) article.append(actions.root);
   void decryptContent(message).then((content) => {
     if (article.isConnected) {
       text.replaceChildren(markdown(content));
@@ -281,7 +300,9 @@ async function handleEvent(value: unknown): Promise<void> {
     (message.from_id === viewer.id && message.towards_id === activeUser.id)
   );
   if (belongs) {
-    feed?.append(message);
+    if (message.event === "deleted") feed?.remove(message.id);
+    else if (message.event === "updated") feed?.update(message);
+    else feed?.append(message);
   }
   void loadConversations();
 }

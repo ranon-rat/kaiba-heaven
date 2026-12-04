@@ -52,6 +52,7 @@ func signedUser(allowQueryToken bool) fiber.Handler {
 				"message": "token is not valid",
 			})
 		}
+		info.ProfilePictureURL = user.ProfilePictureURL
 		info.RoleID = user.RoleID
 		info.Username = user.Username
 		info.DisableUser = user.DisableUser

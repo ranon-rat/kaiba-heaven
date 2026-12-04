@@ -33,3 +33,7 @@ export function createChannel(body: FormData): Promise<{ id: number }> {
 export function updateChannel(body: FormData): Promise<{ message: string }> {
   return request("/channels/update", { method: "PUT", body });
 }
+
+export function deleteChannel(id: number): Promise<{ message: string }> {
+  return request("/channels/delete", { method: "DELETE", query: { id } });
+}

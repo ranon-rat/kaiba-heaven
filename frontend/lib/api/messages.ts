@@ -9,6 +9,7 @@ export interface CipherKey {
 }
 
 export interface Message {
+  event?: "updated" | "deleted" | "channel-deleted";
   id: number;
   from_id: number;
   towards_id: number | null;
@@ -75,6 +76,10 @@ export function deleteMessage(id: number): Promise<{ message: string }> {
   return request("/messages/delete-message", { method: "DELETE", query: { id } });
 }
 
-export function deleteFileUpload(id: number): Promise<{ message: string }> {
+export function deleteFileUpload(id: number): Promise<{ message: string; message_data: Message }> {
   return request("/messages/delete-file-upload", { method: "DELETE", query: { id } });
+}
+
+export function editMessage(id: number, content: string): Promise<{ message: string; message_data: Message }> {
+  return request("/messages/modify-message", { method: "PUT", body: { id, content } });
 }

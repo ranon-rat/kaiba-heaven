@@ -22,6 +22,7 @@ func Setup(app *fiber.App, repos *domain.Repositories) {
 
 	g.Post("/new", middlewares.Roles(roles.RoleSuperAdmin), NewChannel)
 	g.Put("/update", middlewares.Roles(roles.RoleSuperAdmin), UpdateChannel)
+	g.Delete("/delete", middlewares.Roles(roles.RoleSuperAdmin), DeleteChannel)
 	g.Get("/get-all", GetAllChannels)
 	g.Get("/full-info", GetFullInfo)
 }

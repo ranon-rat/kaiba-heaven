@@ -1,7 +1,11 @@
+import { releaseMessageMedia } from "./attachments.js";
+
 export interface MessageFeed<T> {
   reset(): Promise<void>;
   refresh(): Promise<void>;
   redraw(): void;
+  update(item: T): void;
+  remove(id: number): void;
   append(item: T, scrollToLatest?: boolean): void;
   destroy(): void;
 }
@@ -27,6 +31,8 @@ export function createMessageFeed<T>(options: MessageFeedOptions<T>): MessageFee
   // Message IDs are assigned by the server. Keep HTTP pages and live events
   // in the same order even when their responses arrive out of order.
   const ids: number[] = [];
+  const deleted = new Set<number>();
+  const updates = new Map<number, T>();
   const nearTop = (): boolean => options.root.scrollTop <= 48;
   const nearBottom = (): boolean =>
     options.root.scrollHeight - options.root.scrollTop - options.root.clientHeight < 96;
@@ -42,9 +48,10 @@ export function createMessageFeed<T>(options: MessageFeedOptions<T>): MessageFee
     const anchor = ids.map((id) => records.get(id)!.node)
       .find((node) => node.getBoundingClientRect().bottom > options.root.getBoundingClientRect().top);
     const anchorTop = anchor?.getBoundingClientRect().top;
-    for (const item of items) {
-      const id = options.key(item);
-      if (records.has(id)) continue;
+    for (const original of items) {
+      const id = options.key(original);
+      if (deleted.has(id) || records.has(id)) continue;
+      const item = updates.get(id) ?? original;
       options.root.querySelector(".empty-state")?.remove();
       const node = options.render(item);
       node.dataset.messageId = String(id);
@@ -98,7 +105,12 @@ export function createMessageFeed<T>(options: MessageFeedOptions<T>): MessageFee
     loading = false;
     hasMore = true;
     followLatest = true;
-    for (const { node } of records.values()) observer.unobserve(node);
+    for (const { node } of records.values()) {
+      observer.unobserve(node);
+      releaseMessageMedia(node);
+    }
+    deleted.clear();
+    updates.clear();
     records.clear();
     ids.length = 0;
     options.root.replaceChildren();
@@ -121,10 +133,42 @@ export function createMessageFeed<T>(options: MessageFeedOptions<T>): MessageFee
       const node = options.render(record.item);
       node.dataset.messageId = String(id);
       observer.unobserve(record.node);
+      releaseMessageMedia(record.node);
       record.node.replaceWith(node);
       record.node = node;
       observer.observe(node);
     }
+  }
+
+  function update(item: T): void {
+    if (destroyed) return;
+    const id = options.key(item);
+    if (deleted.has(id)) return;
+    updates.set(id, item);
+    const record = records.get(id);
+    if (!record || JSON.stringify(record.item) === JSON.stringify(item)) return;
+    const node = options.render(item);
+    node.dataset.messageId = String(id);
+    observer.unobserve(record.node);
+    releaseMessageMedia(record.node);
+    record.node.replaceWith(node);
+    record.item = item;
+    record.node = node;
+    observer.observe(node);
+  }
+
+  function remove(id: number): void {
+    if (destroyed) return;
+    deleted.add(id);
+    updates.delete(id);
+    const record = records.get(id);
+    if (!record) return;
+    observer.unobserve(record.node);
+    releaseMessageMedia(record.node);
+    record.node.remove();
+    records.delete(id);
+    ids.splice(ids.indexOf(id), 1);
+    if (!records.size) options.root.replaceChildren(options.empty());
   }
 
   function onScroll(): void {
@@ -133,11 +177,12 @@ export function createMessageFeed<T>(options: MessageFeedOptions<T>): MessageFee
   }
   options.root.addEventListener("scroll", onScroll);
   return {
-    reset, refresh, redraw,
+    reset, refresh, redraw, update, remove,
     append: (item, scrollToLatest = false) => merge([item], scrollToLatest),
     destroy() {
       destroyed = true;
       observer.disconnect();
+      for (const { node } of records.values()) releaseMessageMedia(node);
       options.root.removeEventListener("scroll", onScroll);
     },
   };

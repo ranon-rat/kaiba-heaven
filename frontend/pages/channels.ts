@@ -7,6 +7,7 @@ import type { User } from "../lib/api/types.js";
 import { element, errorMessage, find, formValue, notice, submit } from "../lib/dom.js";
 import { image } from "../lib/media.js";
 import { markdown } from "../lib/markdown.js";
+import { messageActions } from "../lib/ui/message-actions.js";
 import { attachments } from "../lib/ui/attachments.js";
 import { createMessageFeed, type MessageFeed } from "../lib/ui/message-feed.js";
 import { messageBack, setupMessaging } from "../lib/ui/messaging.js";
@@ -33,9 +34,19 @@ function messageNode(message: Message): HTMLElement {
   const text = element("div", "message-text markdown");
   text.append(markdown(message.content ?? ""));
   article.append(meta, text);
+  const actions = message.from_id === viewer.id ? messageActions(message, {
+    read: async () => message.content ?? "",
+    encode: async (content: string) => content,
+    changed: (updated) => {
+      if (updated.event === "deleted") feed?.remove(updated.id);
+      else feed?.update(updated);
+    },
+    removed: (id) => feed?.remove(id),
+  }) : null;
   if (message.files_urls) {
-    article.append(attachments(message.files_urls, message.files_types));
+    article.append(attachments(message.files_urls, message.files_types, actions ? { ids: message.files_ids, remove: actions.removeFile } : undefined));
   }
+  if (actions) article.append(actions.root);
   return article;
 }
 
@@ -120,11 +131,17 @@ function handleEvent(value: unknown): void {
     return;
   }
   const message = value as Message;
+  if (message?.event === "channel-deleted" && message.to_channel) {
+    removeChannel(message.to_channel);
+    return;
+  }
   if (!message?.id || message.to_channel === null) {
     return;
   }
   if (activeChannel && message.to_channel === activeChannel.id) {
-    feed?.append(message);
+    if (message.event === "deleted") feed?.remove(message.id);
+    else if (message.event === "updated") feed?.update(message);
+    else feed?.append(message);
   }
 }
 
@@ -170,6 +187,8 @@ function setupComposer(): void {
 let editingChannel: Channel | null = null;
 
 function openEditor(channel: Channel | null): void {
+  if (find<HTMLButtonElement>("#channel-editor-save").disabled) return;
+  find<HTMLButtonElement>("#channel-editor-delete").hidden = channel === null;
   editingChannel = channel;
   const form = find<HTMLFormElement>("#channel-new-form");
   form.reset();
@@ -181,6 +200,26 @@ function openEditor(channel: Channel | null): void {
   find<HTMLDialogElement>("#channel-editor").showModal();
 }
 
+function removeChannel(id: number): void {
+  if (!channelList.some((channel) => channel.id === id) && activeChannel?.id !== id && editingChannel?.id !== id) return;
+  selection += 1;
+  channelList = channelList.filter((channel) => channel.id !== id);
+  renderChannels();
+  if (editingChannel?.id === id) {
+    find<HTMLDialogElement>("#channel-editor").close();
+    editingChannel = null;
+  }
+  if (activeChannel?.id !== id) return;
+  activeChannel = null;
+  feed?.destroy();
+  feed = null;
+  find<HTMLElement>("#channel-chat-header").replaceChildren(element("p", "muted", "Select a channel."));
+  find<HTMLElement>("#channel-messages").replaceChildren(element("p", "empty-state", "Choose a channel to join the conversation."));
+  find<HTMLFormElement>("#channel-form").hidden = true;
+  find<HTMLElement>("#channel-status").hidden = true;
+  find<HTMLElement>("#channel-workspace").dataset.view = "list";
+}
+
 function setupEditor(): void {
   const form = find<HTMLFormElement>("#channel-new-form");
   const dialog = find<HTMLDialogElement>("#channel-editor");
@@ -188,6 +227,19 @@ function setupEditor(): void {
   const add = find<HTMLButtonElement>("#channel-add");
   add.hidden = viewer.role_id !== Role.Superadmin;
   add.addEventListener("click", () => openEditor(null));
+  const remove = find<HTMLButtonElement>("#channel-editor-delete");
+  remove.addEventListener("click", () => {
+    const target = editingChannel;
+    if (!target || viewer.role_id !== Role.Superadmin || remove.disabled) return;
+    if (!confirm(`Delete #${target.name} and all its messages and files? This cannot be undone.`)) return;
+    remove.disabled = true;
+    void submit(form, status, async () => {
+      await channelsAPI.deleteChannel(target.id);
+      removeChannel(target.id);
+      dialog.close();
+      notice(find<HTMLElement>("#page-status"), "Channel deleted.", "success");
+    }).finally(() => { remove.disabled = false; });
+  });
   for (const id of ["#channel-editor-close", "#channel-editor-cancel"]) {
     find<HTMLButtonElement>(id).addEventListener("click", () => dialog.close());
   }

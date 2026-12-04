@@ -107,6 +107,8 @@ notifications.push({id:21, user_id:1, content:'Already seen reply', redirect_to:
 notifications.push({id:101, user_id:3, content:'A reply to your track', redirect_to:'/music/comments.html?id=1#discussion', seen:false, created_at:'2026-11-26T12:00:00Z'});
 const channels = [{id:1, name:'general', description:'General channel'}];
 let failChannelSave = false;
+let failMessageMutation = false;
+let nextMessageID = 26;
 let fixturePublicKey = null;
 const directMessages = [];
 const cipherKeys = [];
@@ -246,6 +248,14 @@ const server = createServer(async (req, res) => {
         if (existing) Object.assign(existing, saved); else channels.push(saved);
         json({message:'done', id});
       }
+    } else if (pathname === "/channels/delete") {
+      const id = Number(url.searchParams.get('id'));
+      if (role !== 1) json({message:'Forbidden'},403);
+      else {
+        channels.splice(channels.findIndex(item => item.id === id),1);
+        for (let i=channelMessages.length-1;i>=0;i--) if(channelMessages[i].to_channel === id) channelMessages.splice(i,1);
+        json({message:'done'});
+      }
     } else if (pathname === "/channels/full-info") {
       json({
         ...channels.find(item => item.id === Number(url.searchParams.get('id'))), channel_image_url: null,
@@ -259,13 +269,39 @@ const server = createServer(async (req, res) => {
       const page = Number(url.searchParams.get("page")) || 1;
       const sorted = channelMessages.filter(item => item.to_channel === Number(url.searchParams.get('channel_id'))).sort((left, right) => right.id - left.id);
       json(sorted.slice((page - 1) * 18, page * 18));
+    } else if (['/messages/modify-message','/messages/delete-message','/messages/delete-file-upload'].includes(pathname)) {
+      const input = req.method === 'PUT' ? JSON.parse(raw) : {id:Number(url.searchParams.get('id'))};
+      let target;
+      const fileAction = pathname.endsWith('delete-file-upload');
+      let item;
+      for (const items of [channelMessages,directMessages]) {
+        const found = items.find(message => fileAction ? message.files_ids.split(',').map(Number).includes(input.id) : message.id === input.id);
+        if(found) {target=items;item=found;break;}
+      }
+      if (failMessageMutation) {failMessageMutation=false;json({message:'Could not update message. Try again.'},503);}
+      else if (!item || item.from_id !== role) json({message:'Forbidden'},403);
+      else if (pathname.endsWith('modify-message')) {
+        if (!input.content.trim() && !item.files_ids) json({message:'A message needs content or files.'},400);
+        else {item.content=input.content;json({message:'done',message_data:{...item,event:'updated'}});}
+      } else if(fileAction) {
+        const ids=item.files_ids.split(',').map(Number), urls=item.files_urls.split(','), types=item.files_types.split(',');
+        const index=ids.indexOf(input.id);ids.splice(index,1);urls.splice(index,1);types.splice(index,1);
+        Object.assign(item,{files_ids:ids.join(','),files_urls:urls.join(','),files_types:types.join(',')});
+        const deleted=!item.content && !ids.length;
+        if(deleted) target.splice(target.indexOf(item),1);
+        json({message:'done',message_data:{...item,event:deleted?'deleted':'updated'}});
+      } else {target.splice(target.indexOf(item),1);json({message:'done'});}
     } else if (pathname === "/messages/new-message" && req.method === "POST") {
       const data = await new Response(Buffer.concat(chunks), {headers:{"Content-Type":req.headers['content-type']}}).formData();
       const target = data.has('to_channel') ? channelMessages : directMessages;
-      const message = {id:target.length + 1, from_id:role, from_username:user(role).username,
+      const message = {id:nextMessageID++, from_id:role, from_username:user(role).username,
         towards_id:data.has('towards_id') ? Number(data.get('towards_id')) : null,
         to_channel:data.has('to_channel') ? Number(data.get('to_channel')) : null,
         content:String(data.get('content')), created_at:'2026-11-26T13:00:00Z', files_urls:'', files_ids:'', files_types:''};
+      const files=data.getAll('file');
+      message.files_urls=files.map((_,index)=>'/uploads/attachment-'+message.id+'-'+index+'.png').join(',');
+      message.files_ids=files.map((_,index)=>message.id*10+index).join(',');
+      message.files_types=files.map(file=>file.type.startsWith('image/')?2:1).join(',');
       target.push(message);
       json({ message: "done", id: message.id, message_data:message });
     } else if (pathname === "/messages/talked-to") {
@@ -707,6 +743,42 @@ try {
   await waitFor("document.querySelector('#channel-messages .message-bubble:last-child .markdown strong')?.textContent === 'Keyboard message'");
   assert.equal(observed.filter(item => item.path === '/messages/new-message').length, channelSends + 1);
   assert.equal(await evaluate("Boolean(document.querySelector('#channel-messages .message-text img, #channel-messages .message-text script, #channel-messages .message-text a[href^=javascript]')) || window.messageXSS === true"), false);
+  await evaluate("document.querySelector('#channel-messages .message-bubble:last-child .message-edit-button').click()");
+  await waitFor("!document.querySelector('#channel-messages .message-bubble:last-child .message-edit-form').hidden");
+  await evaluate("document.querySelector('#channel-messages .message-bubble:last-child .message-edit-actions .button-secondary').click()");
+  assert.equal(await evaluate("document.querySelector('#channel-messages .message-bubble:last-child .message-edit-form').hidden"),true);
+  await evaluate("document.querySelector('#channel-messages .message-bubble:last-child .message-edit-button').click()");
+  await waitFor("!document.querySelector('#channel-messages .message-bubble:last-child .message-edit-form').hidden");
+  failMessageMutation=true;
+  await evaluate("{const form=document.querySelector('#channel-messages .message-bubble:last-child .message-edit-form');form.querySelector('textarea').value='**Edited channel message**';form.requestSubmit()}");
+  await waitFor("document.querySelector('#channel-messages .message-bubble:last-child .message-action-status').dataset.kind === 'error'");
+  assert.equal(await evaluate("document.querySelector('#channel-messages .message-bubble:last-child .message-edit-form textarea').value"),'**Edited channel message**');
+  await evaluate("document.querySelector('#channel-messages .message-bubble:last-child .message-edit-form').requestSubmit()");
+  await waitFor("document.querySelector('#channel-messages .message-bubble:last-child .markdown strong')?.textContent === 'Edited channel message'");
+  const loadsBeforeMutation = observed.filter(item=>item.path==='/messages/channels').length;
+  await evaluate(`{
+    const form=document.querySelector('#channel-form');form.querySelector('textarea').value='Keep my caption';
+    const transfer=new DataTransfer();transfer.items.add(new File(['image'], 'one.png', {type:'image/png'}));transfer.items.add(new File(['image'], 'two.png', {type:'image/png'}));
+    const input=form.querySelector('[name=file]');input.files=transfer.files;input.dispatchEvent(new Event('change'));form.requestSubmit();
+  }`);
+  await waitFor("document.querySelectorAll('#channel-messages .message-bubble:last-child .message-remove-file').length === 2");
+  await evaluate("document.querySelector('#channel-messages .message-bubble:last-child .message-remove-file').click()");
+  await waitFor("document.querySelectorAll('#channel-messages .message-bubble:last-child .message-remove-file').length === 1");
+  assert.equal(await evaluate("document.querySelector('#channel-messages .message-bubble:last-child .message-text').textContent.trim()"),'Keep my caption');
+  await evaluate("window.confirm=()=>false;document.querySelector('#channel-messages .message-bubble:last-child .message-delete-button').click()");
+  assert.equal(await evaluate("document.querySelector('#channel-messages .message-bubble:last-child .message-text').textContent.trim()"),'Keep my caption');
+  await evaluate("window.confirm=()=>true;document.querySelector('#channel-messages .message-bubble:last-child .message-delete-button').click()");
+  await waitFor("document.querySelector('#channel-messages .message-bubble:last-child .markdown strong')?.textContent === 'Edited channel message'");
+  assert.equal(observed.filter(item=>item.path==='/messages/channels').length,loadsBeforeMutation);
+  await evaluate(`{
+    const form=document.querySelector('#channel-form');form.querySelector('textarea').value='';
+    const transfer=new DataTransfer();transfer.items.add(new File(['image'], 'only.png', {type:'image/png'}));
+    const input=form.querySelector('[name=file]');input.files=transfer.files;input.dispatchEvent(new Event('change'));form.requestSubmit();
+  }`);
+  await waitFor("document.querySelectorAll('#channel-messages .message-bubble:last-child .message-remove-file').length === 1");
+  await evaluate("document.querySelector('#channel-messages .message-bubble:last-child .message-remove-file').click()");
+  await waitFor("document.querySelector('#channel-messages .message-bubble:last-child .markdown strong')?.textContent === 'Edited channel message'");
+
   await screenshot('channels-desktop');
   await evaluate("document.querySelector('#channel-add').click()");
   assert.equal(await evaluate("document.querySelector('#channel-editor').open"), true);
@@ -751,6 +823,12 @@ try {
   }
 
   await send("Emulation.setDeviceMetricsOverride", {width:1440,height:1000,deviceScaleFactor:1,mobile:false});
+  await evaluate("document.querySelector('.channel-edit').click();window.confirm=()=>false;document.querySelector('#channel-editor-delete').click()");
+  assert.equal(channels.length,2);
+  await evaluate("window.confirm=()=>true;document.querySelector('#channel-editor-delete').click()");
+  await waitFor("document.querySelector('#page-status').textContent === 'Channel deleted.'");
+  assert.deepEqual(channels.map(item=>item.id),[1]);
+  assert.equal(await evaluate("document.querySelector('#channel-form').hidden"),true);
   fixturePublicKey = await evaluate("sessionStorage.getItem('kaiba.e2e.public')");
   await route("/dms/index.html", "#dm-workspace");
   await waitFor("!document.querySelector('#dm-workspace').hidden");
@@ -770,10 +848,22 @@ try {
   assert.equal(directMessages[0].content.includes('Private Markdown'), false, 'DM text reaches the API encrypted');
   assert.equal(await evaluate("Boolean(document.querySelector('#dm-messages .markdown script, #dm-messages .markdown [onerror], #dm-messages .markdown a[href^=javascript]')) || window.messageXSS === true"), false);
   assert.equal(await evaluate("Boolean(document.querySelector('#dm-messages .markdown pre code.hljs'))"), true);
+  await evaluate("document.querySelector('#dm-messages .message-edit-button').click()");
+  await waitFor("!document.querySelector('#dm-messages .message-edit-form').hidden");
+  assert.equal(await evaluate("document.querySelector('#dm-messages .message-edit-form textarea').value"),dmMarkdown);
+  await evaluate(`{const form=document.querySelector('#dm-messages .message-edit-form');form.querySelector('textarea').value=${JSON.stringify('**Private Markdown**\nUpdated in private')};form.requestSubmit()}`);
+  await waitFor("document.querySelector('#dm-messages .message-text').textContent.includes('Updated in private')");
+  assert.equal(directMessages[0].content.includes('Updated in private'),false);
   await screenshot('dms-desktop');
   await send("Emulation.setDeviceMetricsOverride", {width:390,height:844,deviceScaleFactor:1,mobile:true});
   assert.equal(await evaluate("document.documentElement.scrollWidth <= innerWidth"), true);
   await screenshot('dms-mobile');
+  await evaluate("document.querySelector('#dm-messages .message-edit-button').click()");
+  await waitFor("!document.querySelector('#dm-messages .message-edit-form').hidden");
+  assert.equal(await evaluate("document.documentElement.scrollWidth <= innerWidth"),true);
+  await screenshot('dms-edit-mobile');
+  await evaluate("document.querySelector('#dm-messages .message-edit-actions .button-secondary').click()");
+
   await evaluate("document.querySelector('.message-back').click()");
   assert.equal(await evaluate("getComputedStyle(document.querySelector('.message-panel')).display"), 'none');
   await send("Emulation.setDeviceMetricsOverride", {width:1440,height:1000,deviceScaleFactor:1,mobile:false});
@@ -782,8 +872,22 @@ try {
   await evaluate(`document.querySelector('.user-card a[href="/dms/index.html?user-id=2"]').click()`);
   await waitFor("location.search === '?user-id=2' && !document.querySelector('#dm-form')?.hidden && document.querySelector('#dm-chat-header small')?.textContent === '@adminuser'");
   await waitFor("document.querySelector('#dm-messages .markdown strong')?.textContent === 'Private Markdown'");
+  await evaluate("document.querySelector('#dm-messages .message-delete-button').click()");
+  await waitFor("document.querySelectorAll('#dm-messages .message-bubble').length === 0");
+  assert.equal(directMessages.length,0);
   await route('/users/profile.html?id=2', '#profile h1');
   assert.equal(await evaluate("document.querySelector('#profile .profile-actions a[href^=\"/dms/\"]').getAttribute('href')"), '/dms/index.html?user-id=2');
+  await evaluate(`{
+    window.originalChatWebSocket=window.WebSocket;
+    window.WebSocket=class extends EventTarget {constructor(){super();window.testChatSocket=this;}close(){}};
+  }`);
+  await route('/channels/index.html?channel-id=1','#channel-messages .message-bubble');
+  const remoteMessage = {...channelMessages[channelMessages.length-1],content:'**Changed in another tab**',event:'updated'};
+  await evaluate(`window.testChatSocket.dispatchEvent(new MessageEvent('message',{data:${JSON.stringify(JSON.stringify(remoteMessage))}}))`);
+  await waitFor(`document.querySelector('[data-message-id="${remoteMessage.id}"] .markdown strong')?.textContent === 'Changed in another tab'`);
+  await evaluate(`window.testChatSocket.dispatchEvent(new MessageEvent('message',{data:${JSON.stringify(JSON.stringify({...remoteMessage,event:'deleted'}))}}))`);
+  assert.equal(await evaluate(`Boolean(document.querySelector('[data-message-id="${remoteMessage.id}"]'))`),false);
+  await evaluate("window.WebSocket=window.originalChatWebSocket");
   await route('/users/edit.html?id=3', '#password-form');
   await waitFor("!document.querySelector('#password-form').hidden");
   await evaluate(`document.querySelector('#password-form [name=new_password]').value='new-password'; document.querySelector('#password-form [name=confirmation]').value='new-password'; document.querySelector('#password-form').requestSubmit()`);
@@ -1110,6 +1214,7 @@ try {
   await route('/channels/index.html?channel-id=1', '#channel-chat-header strong');
   assert.equal(await evaluate("document.querySelector('#channel-add').hidden"), true);
   assert.equal(await evaluate("Boolean(document.querySelector('.channel-edit'))"), false);
+  assert.equal(await evaluate("Boolean(document.querySelector('#channel-messages .message-edit-button, #channel-messages .message-delete-button, #channel-messages .message-remove-file'))"),false);
   await route('/users/index.html', '.user-card');
   await waitFor("document.querySelector('.user-card .avatar img')?.naturalWidth > 0 && document.querySelector('.user-card-banner img')?.naturalWidth > 0");
   await checkAvatarLayer();

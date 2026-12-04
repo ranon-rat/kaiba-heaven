@@ -41,8 +41,11 @@ type UpdateMessage struct {
 }
 
 type Message struct {
+	Event string `json:"event,omitempty" db:"-"`
 	UpdateMessage
-	FromUsername *string `json:"from_username" db:"from_username"`
+	FromUsername       *string `json:"from_username" db:"from_username"`
+	FromName           *string `json:"from_name" db:"from_name"`
+	FromProfilePicture *string `json:"from_profile_picture" db:"from_profile_picture"`
 
 	CreatedAt  time.Time `json:"created_at" db:"created_at"`
 	FilesURLs  string    `json:"files_urls" db:"file_urls"`

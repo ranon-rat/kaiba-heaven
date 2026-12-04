@@ -93,7 +93,9 @@ SELECT
 	COALESCE(f.file_urls, '') as file_urls,
 	COALESCE(f.file_ids, '') as file_ids,
 	COALESCE(f.file_types, '') as file_types,
-	u.username as from_username
+	u.username as from_username,
+	u.name as from_name,
+	u.profile_picture_url AS from_profile_picture
 FROM messages m
 LEFT JOIN users u ON u.id=m.from_id
 LEFT JOIN files f ON f.message_id=m.id

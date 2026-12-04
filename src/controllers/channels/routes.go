@@ -1,6 +1,10 @@
 package channelsC
 
 import (
+	"database/sql"
+	"errors"
+	messagesC "github.com/ranon-rat/kaiba-heaven/src/controllers/messages"
+	"log"
 	"strconv"
 
 	"github.com/gofiber/fiber/v3"
@@ -92,4 +96,23 @@ func GetFullInfo(c fiber.Ctx) error {
 		return globalsH.ErrorDB(c, err)
 	}
 	return c.JSON(fullInfo)
+}
+
+func DeleteChannel(c fiber.Ctx) error {
+	id, err := strconv.Atoi(c.Query("id"))
+	if err != nil || id <= 0 {
+		return globalsH.ManageErrors(c, fiber.StatusBadRequest, "invalid channel ID", nil)
+	}
+	urls, err := cDB.DeleteChannel(id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return globalsH.ManageErrors(c, fiber.StatusNotFound, "channel not found", nil)
+	}
+	if err != nil {
+		return globalsH.ErrorDB(c, err)
+	}
+	if err := local.DeleteURLs(urls); err != nil {
+		log.Println("error deleting channel uploads:", err)
+	}
+	messagesC.PublishChannelDeleted(id)
+	return c.JSON(fiber.Map{"message": "done"})
 }

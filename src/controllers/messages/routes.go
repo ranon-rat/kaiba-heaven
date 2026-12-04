@@ -1,8 +1,11 @@
 package messagesC
 
 import (
+	"database/sql"
+	"errors"
 	"log"
 	"strconv"
+	"strings"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/ranon-rat/kaiba-heaven/src/domain/messages"
@@ -10,86 +13,91 @@ import (
 	globalsH "github.com/ranon-rat/kaiba-heaven/src/helpers/globals"
 )
 
+// messageError distinguishes missing messages from database failures.
+func messageError(c fiber.Ctx, err error) error {
+	if errors.Is(err, sql.ErrNoRows) {
+		return globalsH.ManageErrors(c, fiber.StatusNotFound, "message or attachment not found", nil)
+	}
+	return globalsH.ErrorDB(c, err)
+}
+
 func UpdateMessage(c fiber.Ctx) error {
-	var updateMessage messages.UpdateMessage
-	if err := c.Bind().Body(&updateMessage); err != nil {
+	var update messages.UpdateMessage
+	if err := c.Bind().Body(&update); err != nil {
 		return globalsH.ParsingError(c, err)
 	}
-	if updateMessage.ID <= 0 {
-		return globalsH.ManageErrors(c, fiber.StatusBadRequest, "invalid message id", nil)
+	if update.ID <= 0 || update.Content == nil {
+		return globalsH.ManageErrors(c, fiber.StatusBadRequest, "provide a message ID and content", nil)
 	}
-	if err := validate.Struct(updateMessage); err != nil {
+	if err := validate.Struct(update); err != nil {
 		return globalsH.ParsingError(c, err)
 	}
 	currentUser, _ := globalsH.GetUser(c)
-	updateMessage.FromID = currentUser.ID
-	if err := mDB.Updatemessage(&updateMessage); err != nil {
+	current, err := mDB.GetIndividualMessage(update.ID)
+	if err != nil {
+		return messageError(c, err)
+	}
+	if current.FromID != currentUser.ID {
+		return globalsH.ManageErrors(c, fiber.StatusForbidden, "you can only edit your own messages", nil)
+	}
+	if strings.TrimSpace(*update.Content) == "" && current.FilesIDs == "" {
+		return globalsH.ManageErrors(c, fiber.StatusBadRequest, "a message needs content or at least one file", nil)
+	}
+	update.FromID = currentUser.ID
+	if err := mDB.Updatemessage(&update); err != nil {
 		return globalsH.ErrorDB(c, err)
 	}
-	return c.JSON(fiber.Map{
-		"message": "done",
-	})
+	current.Content = update.Content
+	current.Event = "updated"
+	PublishMessageChange(current)
+	return c.JSON(fiber.Map{"message": "done", "message_data": current})
 }
 
 func DeleteMessage(c fiber.Ctx) error {
 	id, err := strconv.Atoi(c.Query("id"))
-	if err != nil {
-		return globalsH.ParsingError(c, err)
+	if err != nil || id <= 0 {
+		return globalsH.ManageErrors(c, fiber.StatusBadRequest, "invalid message ID", nil)
 	}
 	currentUser, _ := globalsH.GetUser(c)
 	message, err := mDB.GetIndividualMessage(id)
 	if err != nil {
-		return globalsH.ErrorDB(c, err)
+		return messageError(c, err)
 	}
-	badUser := func() error {
-		return globalsH.ManageErrors(c, fiber.StatusBadRequest, "the fuck are you trying to do?", nil)
-	}
-
-	// Direct messages can only be removed by their sender.
-	if message.TowardsID != nil {
-		if message.FromID != currentUser.ID {
-			return badUser()
+	allowed := message.FromID == currentUser.ID
+	if !allowed && message.ToChannel != nil {
+		switch currentUser.RoleID {
+		case roles.RoleSuperAdmin:
+			allowed = true
+		case roles.RoleAdmin:
+			author, err := uCache.GetByID(message.FromID)
+			if err != nil {
+				return globalsH.ErrorDB(c, err)
+			}
+			allowed = author.RoleID == roles.RoleNormal
 		}
-		if err := mDB.DeleteMessage(message.ID); err != nil {
-			return globalsH.ErrorDB(c, err)
-		}
-		return c.JSON(fiber.Map{
-			"message": "done",
-		})
-	}
-	if message.ToChannel == nil {
-		if err := mDB.DeleteMessage(message.ID); err != nil {
-			return globalsH.ErrorDB(c, err)
-		}
-		return c.JSON(fiber.Map{
-			"message": "weird fucking message",
-		})
-	}
-
-	userMessage, err := uCache.GetByID(message.FromID)
-	if err != nil {
-		return globalsH.ErrorDB(c, err)
-	}
-
-	allowed := false
-	switch currentUser.RoleID {
-	case roles.RoleSuperAdmin:
-		allowed = true
-	case roles.RoleAdmin:
-		allowed = message.FromID == currentUser.ID || userMessage.RoleID == roles.RoleNormal
-	case roles.RoleNormal:
-		allowed = message.FromID == currentUser.ID
 	}
 	if !allowed {
-		return badUser()
+		return globalsH.ManageErrors(c, fiber.StatusForbidden, "you cannot delete this message", nil)
 	}
-
-	if err := mDB.DeleteMessage(message.ID); err != nil {
+	if err := mDB.DeleteMessage(id); err != nil {
 		return globalsH.ErrorDB(c, err)
 	}
-	return c.JSON(fiber.Map{
-		"message": "done",
-	})
+	if err := local.DeleteURLs(messageFileURLs(message)); err != nil {
+		log.Println("error deleting message files:", err)
+	}
+	message.Event = "deleted"
+	PublishMessageChange(message)
+	return c.JSON(fiber.Map{"message": "done"})
+}
+
+func messageFileURLs(message *messages.Message) []string {
+	var urls []string
+	for _, value := range strings.Split(message.FilesURLs, ",") {
+		if value = strings.TrimSpace(value); value != "" {
+			urls = append(urls, value)
+		}
+	}
+	return urls
 }
 
 func GetDirectMessages(c fiber.Ctx) error {
@@ -141,25 +149,33 @@ func GetTalkedTo(c fiber.Ctx) error {
 
 func DeleteFileUpload(c fiber.Ctx) error {
 	id, err := strconv.Atoi(c.Query("id"))
-	if err != nil {
-		return globalsH.ParsingError(c, err)
+	if err != nil || id <= 0 {
+		return globalsH.ManageErrors(c, fiber.StatusBadRequest, "invalid attachment ID", nil)
 	}
 	currentUser, _ := globalsH.GetUser(c)
 	file, err := mDB.GetMessageFile(currentUser.ID, id)
 	if err != nil {
-		return globalsH.ErrorDB(c, err)
+		return messageError(c, err)
 	}
 	if err := mDB.DeleteMessageFile(currentUser.ID, id); err != nil {
 		return globalsH.ErrorDB(c, err)
 	}
 	if err := local.DeleteURLs([]string{file.FileURL}); err != nil {
-		// The database row is already gone; do not turn a cleanup failure into
-		// a failed request.
 		log.Println("error deleting message file:", err)
 	}
-	return c.JSON(fiber.Map{
-		"message": "done",
-	})
+	message, err := mDB.GetIndividualMessage(file.MessageID)
+	if err != nil {
+		return messageError(c, err)
+	}
+	message.Event = "updated"
+	if message.FilesIDs == "" && (message.Content == nil || strings.TrimSpace(*message.Content) == "") {
+		if err := mDB.DeleteMessage(message.ID); err != nil {
+			return globalsH.ErrorDB(c, err)
+		}
+		message.Event = "deleted"
+	}
+	PublishMessageChange(message)
+	return c.JSON(fiber.Map{"message": "done", "message_data": message})
 }
 
 func pageOrDefault(page int) int {

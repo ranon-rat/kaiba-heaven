@@ -102,3 +102,28 @@ func (c *ChannelsDB) UpdateChannel(update *channels.UpdateChannel) error {
 	_, err := c.db.NamedExec(query, update)
 	return err
 }
+
+// DeleteChannel collects uploads before the channel and its messages cascade.
+func (c *ChannelsDB) DeleteChannel(id int) ([]string, error) {
+	tx, err := c.db.Beginx()
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	var existing int
+	if err := tx.Get(&existing, `SELECT id FROM channels WHERE id=?`, id); err != nil {
+		return nil, err
+	}
+	var urls []string
+	if err := tx.Select(&urls, `SELECT mf.file_url FROM messages_files mf JOIN messages m ON m.id=mf.message_id WHERE m.to_channel=?
+		UNION SELECT channel_image_url FROM channels WHERE id=? AND channel_image_url IS NOT NULL`, id, id); err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(`DELETE FROM channels WHERE id=?`, id); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return urls, nil
+}

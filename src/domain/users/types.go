@@ -94,10 +94,11 @@ type User struct {
 }
 
 type BasicUserInfo struct {
-	ID          int     `json:"id" db:"id"`
-	ValidNumber int     `json:"valid_number" db:"valid_number"`
-	DisableUser bool    `json:"disable" db:"disabled_user"`
-	PublicKey   *string `json:"public_key" db:"public_key"`
+	ID                int     `json:"id" db:"id"`
+	ProfilePictureURL *string `json:"profile_picture_url" form:"-" db:"profile_picture_url"` // just specify the path where it was installed
+	ValidNumber       int     `json:"valid_number" db:"valid_number"`
+	DisableUser       bool    `json:"disable" db:"disabled_user"`
+	PublicKey         *string `json:"public_key" db:"public_key"`
 	BasicImportantInfo
 }
 

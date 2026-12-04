@@ -88,3 +88,23 @@ func SendMessages[T any](ctx context.Context, cancel context.CancelFunc, message
 		}
 	}
 }
+
+// PublishMessageChange updates connected viewers without creating notifications.
+func PublishMessageChange(message *messages.Message) {
+	if message.ToChannel != nil {
+		channelsStream.Publish(*message)
+		return
+	}
+	if message.TowardsID == nil {
+		return
+	}
+	for _, userID := range []int{message.FromID, *message.TowardsID} {
+		if stream, exists := dmsStream.Get(userID); exists {
+			stream.Publish(messages.DirectMessageEvent{NewMessage: *message})
+		}
+	}
+}
+
+func PublishChannelDeleted(id int) {
+	channelsStream.Publish(messages.Message{Event: "channel-deleted", UpdateMessage: messages.UpdateMessage{NewMessage: messages.NewMessage{ToChannel: &id}}})
+}

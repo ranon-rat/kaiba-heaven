@@ -134,3 +134,21 @@
 .message-text.markdown :is(h1, h2, h3, h4, h5, h6) { font-size: 1.05em; }
 .message-text.markdown pre { max-width: 100%; white-space: pre; padding: 12px; }
 .message-text.markdown table { max-width: 100%; }
+
+.message-actions { margin-top: 8px; border-top: 1px solid #ffffff0d; }
+.message-action-buttons { display: flex; justify-content: flex-end; gap: 16px; }
+.message-action-buttons .text-button { min-height: 32px; font-size: .65rem; color: var(--muted); }
+.message-action-buttons .danger { color: #e9a0a7; }
+.message-action-buttons .text-button:hover { color: var(--white); text-decoration: underline; }
+.message-edit-form { display: grid; gap: 10px; padding-top: 12px; min-width: min(260px, 100%); }
+.message-edit-form textarea { font-size: .82rem; min-height: 110px; max-height: 35dvh; }
+.message-edit-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.message-action-status { padding: 8px; font-size: .7rem; margin-top: 8px; }
+.message-attachment { min-width: 0; }
+.message-remove-file { display: block; min-height: 36px; font-size: .65rem; }
+#channel-editor-delete { margin-right: auto; }
+@media (max-width: 700px) {
+  .message-action-buttons .text-button { min-height: 44px; }
+  .message-edit-form textarea { font-size: 16px; }
+  .message-remove-file { min-height: 44px; }
+}

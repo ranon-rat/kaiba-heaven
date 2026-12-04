@@ -77,7 +77,8 @@ var basicSelectColumns = `
 	u.username,
 	u.valid_number,
 	u.disabled_user,
-	u.public_key
+	u.public_key,
+	u.profile_picture_url
 `
 
 // there is multiple joins which i am going to be making here

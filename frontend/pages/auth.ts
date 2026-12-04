@@ -1,5 +1,6 @@
 import { login, requestPassword } from "../lib/api/session.js";
 import { setToken } from "../lib/api/base.js";
+import { initializeKeys } from "../lib/crypto/session.js";
 import { find, formValue, notice, submit } from "../lib/dom.js";
 import { navigate } from "../lib/navigation.js";
 import { pageSignal } from "../lib/page-signal.js";
@@ -29,6 +30,11 @@ export function mountAuth(reset: boolean): void {
           return;
         }
         setToken(result.token);
+        try {
+          await initializeKeys(password, result.key_info);
+        } catch (error) {
+          console.error("Could not initialize encryption keys.", error);
+        }
         await navigate("/users/profile.html");
       }
     });

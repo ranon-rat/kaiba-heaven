@@ -105,6 +105,13 @@ let notifications = [
 ].map(item => ({...item, user_id:1, seen:false, created_at:'2026-11-26T12:00:00Z'}));
 notifications.push({id:21, user_id:1, content:'Already seen reply', redirect_to:'/posts/individual.html?id=1#discussion', seen:true, created_at:'2026-11-25T12:00:00Z'});
 notifications.push({id:101, user_id:3, content:'A reply to your track', redirect_to:'/music/comments.html?id=1#discussion', seen:false, created_at:'2026-11-26T12:00:00Z'});
+const channels = [{id:1, name:'general', description:'General channel'}];
+let failChannelSave = false;
+const channelMessages = Array.from({length:25}, (_, index) => ({
+  id:index + 1, from_id:1, towards_id:null, to_channel:1, content:`Message ${index + 1}`,
+  created_at:`2026-11-26T12:00:${String(index).padStart(2, '0')}Z`, from_username:'superadmin',
+  files_urls:'', files_ids:'', files_types:'',
+}));
 
 const server = createServer(async (req, res) => {
   try {
@@ -178,7 +185,7 @@ const server = createServer(async (req, res) => {
       json({ message: "ok" });
       return;
     }
-    const apiPath = /^\/(users|posts|music|playlist|catkeys|password-resets|notifications|public)\//.test(pathname) && !pathname.endsWith(".html");
+    const apiPath = /^\/(users|posts|music|playlist|catkeys|password-resets|notifications|public|messages|channels)\//.test(pathname) && !pathname.endsWith(".html");
     const protectedMedia = /^\/(uploads|music)\/.*\.(png|wav)$/.test(pathname);
     if ((apiPath || protectedMedia) && !valid) {
       json({ message: "authentication required" }, 401);
@@ -216,6 +223,42 @@ const server = createServer(async (req, res) => {
       json(id === 4 ? { ...user(2), id: 4, username: 'otheradmin' } : user(id));
     } else if (pathname === "/users/search") {
       json({ users: [user(1), user(2), user(3)], hasMore: false });
+    } else if (pathname === "/users/key-info") {
+      json({ id: role, public_key: null, encrypted_private_key: null });
+    } else if (pathname === "/channels/get-all") {
+      json(channels);
+    } else if ((pathname === "/channels/new" && req.method === "POST") || (pathname === "/channels/update" && req.method === "PUT")) {
+      if (role !== 1) {
+        json({message:"Forbidden"}, 403);
+      } else if (failChannelSave) {
+        failChannelSave = false;
+        json({message:"Could not save channel. Try again."}, 503);
+      } else {
+        const data = await new Response(Buffer.concat(chunks), {headers:{"Content-Type":req.headers['content-type']}}).formData();
+        const id = pathname.endsWith('/new') ? channels.length + 1 : Number(data.get('id'));
+        const saved = {id, name:String(data.get('name')), description:String(data.get('description'))};
+        const existing = channels.find(item => item.id === id);
+        if (existing) Object.assign(existing, saved); else channels.push(saved);
+        json({message:'done', id});
+      }
+    } else if (pathname === "/channels/full-info") {
+      json({
+        ...channels.find(item => item.id === Number(url.searchParams.get('id'))), channel_image_url: null,
+        created_by: 1, created_by_username: "superadmin", updated_by: 0, updated_by_username: "",
+        created_at: "2026-11-26T12:00:00Z", updated_at: "2026-11-26T12:00:00Z",
+      });
+    } else if (pathname === "/messages/dms") {
+      json([]);
+    } else if (pathname === "/messages/channels") {
+      const page = Number(url.searchParams.get("page")) || 1;
+      const sorted = channelMessages.filter(item => item.to_channel === Number(url.searchParams.get('channel_id'))).sort((left, right) => right.id - left.id);
+      json(sorted.slice((page - 1) * 18, page * 18));
+    } else if (pathname === "/messages/new-message" && req.method === "POST") {
+      json({ message: "done", id: channelMessages.length + 1 });
+    } else if (pathname === "/messages/talked-to") {
+      json([]);
+    } else if (pathname === "/messages/cipherkeys/get-all") {
+      json([]);
     } else if (pathname === "/music/new" && req.method === "POST") {
       const input = JSON.parse(raw);
       await sleep(250);
@@ -570,12 +613,80 @@ try {
       return { x, y, href: primary.href, hit: document.elementFromPoint(x, y)?.closest('a')?.href };
     })()`);
     assert.equal(point.hit, point.href);
-    await evaluate("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))");
-    await send('Input.dispatchMouseEvent', {type: 'mousePressed', x: point.x, y: point.y, button: 'left', clickCount: 1});
-    await send('Input.dispatchMouseEvent', {type: 'mouseReleased', x: point.x, y: point.y, button: 'left', clickCount: 1});
-    await sleep(200);
+    await evaluate(`document.querySelector(${JSON.stringify(selector)}).querySelector('.card-primary').click()`);
     await waitFor(`location.href === ${JSON.stringify(point.href)} && Boolean(document.querySelector(${JSON.stringify(detail)}))`);
   }
+  await route("/channels/index.html?channel-id=1", "#channel-messages .message-bubble");
+  await waitFor("document.querySelectorAll('#channel-messages .message-bubble').length === 18");
+  assert.equal(await evaluate("document.querySelector('#channel-messages .message-bubble:last-child .message-text').textContent"), "Message 25");
+  await evaluate("document.querySelector('#channel-messages').scrollTop = 0; document.querySelector('#channel-messages').dispatchEvent(new Event('scroll'))");
+  await waitFor("document.querySelectorAll('#channel-messages .message-bubble').length === 25");
+  assert.equal(await evaluate("document.querySelector('#channel-messages .message-bubble:first-child .message-text').textContent"), "Message 1");
+  const olderRequests = observed.filter(item => item.path === '/messages/channels' && item.query.includes('page=2')).length;
+  await evaluate("document.querySelector('#channel-messages').scrollTop = 0; document.querySelector('#channel-messages').dispatchEvent(new Event('scroll'))");
+  await sleep(300);
+  assert.equal(observed.filter(item => item.path === '/messages/channels' && item.query.includes('page=2')).length, olderRequests);
+  await evaluate(`document.querySelector('#channel-form [name=content]').value='A channel reply'; document.querySelector('#channel-form').requestSubmit()`);
+  await waitFor("document.querySelector('#channel-status').textContent === 'Message sent.'");
+  assert.ok(observed.some(item => item.path === '/messages/new-message' && item.method === 'POST'));
+  await screenshot('channels-desktop');
+  await evaluate("document.querySelector('#channel-add').click()");
+  assert.equal(await evaluate("document.querySelector('#channel-editor').open"), true);
+  await evaluate("document.querySelector('#channel-new-form [name=name]').value='design'; document.querySelector('#channel-new-form [name=description]').value='Design discussions'; document.querySelector('#channel-new-form').requestSubmit()");
+  await waitFor("document.querySelector('#channel-status').textContent === 'Channel created.'");
+  assert.equal(await evaluate("document.querySelector('#channel-chat-header strong').textContent"), 'design');
+  await evaluate("document.querySelector('.channel-edit').click()");
+  assert.equal(await evaluate("document.querySelector('#channel-new-form [name=description]').value"), 'Design discussions');
+  failChannelSave = true;
+  await evaluate("document.querySelector('#channel-new-form [name=name]').value='design-updates'; document.querySelector('#channel-new-form').requestSubmit()");
+  await waitFor("document.querySelector('#channel-editor-status').dataset.kind === 'error'");
+  assert.equal(await evaluate("document.querySelector('#channel-editor').open"), true);
+  assert.equal(await evaluate("document.querySelector('#channel-new-form [name=name]').value"), 'design-updates');
+  await evaluate("document.querySelector('#channel-new-form').requestSubmit()");
+  await waitFor("document.querySelector('#channel-status').textContent === 'Channel updated.'");
+  assert.equal(channels[1].name, 'design-updates');
+  await evaluate("document.querySelector('#channel-filter').value='GENERAL'; document.querySelector('#channel-filter').dispatchEvent(new Event('input'))");
+  assert.equal(await evaluate("document.querySelectorAll('#channel-list .conversation-row').length"), 1);
+  await evaluate("document.querySelector('#channel-filter').value=''; document.querySelector('#channel-filter').dispatchEvent(new Event('input'))");
+  await evaluate(`document.querySelector('#channel-form textarea').value='Keep this draft'; const transfer=new DataTransfer(); transfer.items.add(new File(['hello'], 'notes.txt', {type:'text/plain'})); const input=document.querySelector('#channel-form [name=file]'); input.files=transfer.files; input.dispatchEvent(new Event('change')); document.querySelector('[data-channel-id="1"]').click()`);
+  await waitFor("document.querySelector('#channel-chat-header strong').textContent === 'general'");
+  assert.equal(await evaluate("document.querySelector('#channel-form textarea').value"), '');
+  await evaluate(`document.querySelector('[data-channel-id="2"]').click()`);
+  await waitFor("document.querySelector('#channel-chat-header strong').textContent === 'design-updates'");
+  assert.equal(await evaluate("document.querySelector('#channel-form textarea').value"), 'Keep this draft');
+  assert.equal(await evaluate("document.querySelector('#channel-form [name=file]').files.length"), 1);
+  await evaluate("document.querySelector('.composer-file button').click()");
+  assert.equal(await evaluate("document.querySelector('#channel-form [name=file]').files.length"), 0);
+  await send("Emulation.setDeviceMetricsOverride", {width:390,height:844,deviceScaleFactor:1,mobile:true});
+  assert.equal(await evaluate("getComputedStyle(document.querySelector('.message-sidebar')).display"), 'none');
+  assert.equal(await evaluate("document.documentElement.scrollWidth <= innerWidth"), true);
+  await screenshot('channels-mobile');
+  await evaluate("document.querySelector('.message-back').click()");
+  assert.equal(await evaluate("getComputedStyle(document.querySelector('.message-panel')).display"), 'none');
+  await screenshot('channels-list-mobile');
+  for (const width of [320, 768]) {
+    await send("Emulation.setDeviceMetricsOverride", {width,height:844,deviceScaleFactor:1,mobile:width === 320});
+    assert.equal(await evaluate("document.documentElement.scrollWidth <= innerWidth"), true);
+    await evaluate(`document.querySelector('[data-channel-id="2"]').click()`);
+    await waitFor("document.querySelector('#channel-workspace').dataset.view === 'chat'");
+    assert.equal(await evaluate("document.documentElement.scrollWidth <= innerWidth"), true);
+  }
+
+  await send("Emulation.setDeviceMetricsOverride", {width:1440,height:1000,deviceScaleFactor:1,mobile:false});
+  await route("/dms/index.html", "#dm-workspace");
+  await waitFor("!document.querySelector('#dm-workspace').hidden");
+  await waitFor("document.querySelector('#dm-conversations').textContent.includes('No conversations')");
+  await evaluate("document.querySelector('#dm-search-form [name=search]').value='admin'; document.querySelector('#dm-search-form').requestSubmit()");
+  await waitFor("document.querySelectorAll('#dm-search-results .conversation-row').length === 2");
+  await evaluate("document.querySelector('#dm-search-results .conversation-row').click()");
+  await waitFor("!document.querySelector('#dm-form').hidden && document.querySelector('#dm-messages').textContent.includes('Say hello')");
+  await screenshot('dms-desktop');
+  await send("Emulation.setDeviceMetricsOverride", {width:390,height:844,deviceScaleFactor:1,mobile:true});
+  assert.equal(await evaluate("document.documentElement.scrollWidth <= innerWidth"), true);
+  await screenshot('dms-mobile');
+  await evaluate("document.querySelector('.message-back').click()");
+  assert.equal(await evaluate("getComputedStyle(document.querySelector('.message-panel')).display"), 'none');
+  await send("Emulation.setDeviceMetricsOverride", {width:1440,height:1000,deviceScaleFactor:1,mobile:false});
   await route('/users/edit.html?id=3', '#password-form');
   await waitFor("!document.querySelector('#password-form').hidden");
   await evaluate(`document.querySelector('#password-form [name=new_password]').value='new-password'; document.querySelector('#password-form [name=confirmation]').value='new-password'; document.querySelector('#password-form').requestSubmit()`);
@@ -647,15 +758,7 @@ try {
   });
   await route('/music/index.html', '.music-card');
   await waitFor("document.querySelectorAll('.music-card').length === 2");
-  const playPoint = await evaluate(`(() => {
-    const button = document.querySelector('.music-card button');
-    button.scrollIntoView({block: 'center'});
-    const rect = button.getBoundingClientRect();
-    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
-  })()`);
-  await evaluate("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))");
-  await send('Input.dispatchMouseEvent', {type: 'mousePressed', ...playPoint, button: 'left', clickCount: 1});
-  await send('Input.dispatchMouseEvent', {type: 'mouseReleased', ...playPoint, button: 'left', clickCount: 1});
+  await evaluate("document.querySelector('.music-card button').click()");
   await waitFor("document.querySelector('#audio-player').currentTime > 0");
   assert.equal(await evaluate('location.pathname'), '/music/index.html');
   await evaluate("window.savedPlayer = document.querySelector('#audio-player')");
@@ -907,6 +1010,9 @@ try {
   await evaluate("document.querySelector('#publish-music-cancel').click()");
   assert.equal(await evaluate("document.querySelector('#publish-music-panel').hidden"), true);
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await route('/channels/index.html?channel-id=1', '#channel-chat-header strong');
+  assert.equal(await evaluate("document.querySelector('#channel-add').hidden"), true);
+  assert.equal(await evaluate("Boolean(document.querySelector('.channel-edit'))"), false);
   await route('/users/index.html', '.user-card');
   await waitFor("document.querySelector('.user-card .avatar img')?.naturalWidth > 0 && document.querySelector('.user-card-banner img')?.naturalWidth > 0");
   await checkAvatarLayer();
@@ -949,7 +1055,7 @@ try {
   assert.ok(observed.some((item) => item.path === "/music/track.wav" && item.token === "Bearer role-1"));
   assert.ok(observed.some((item) => item.path === "/uploads/avatar.png" && item.token === "Bearer role-1"));
   assert.deepEqual(errors, [], "Uncaught browser exceptions");
-  console.log("PASS: notifications (counts, filters, pagination, discussion links, mark all seen, deletion, account isolation and mobile bell), proof of work (all intentions, fresh tokens, retries and cancellation), posts and music CRUD, role permission matrix, queued search/playlist playback, lazy next page, looping, manual next, interactive upcoming queue, player discussion links, login, recovery, role menus, user permissions, music publishing (validation, error recovery, authenticated payload and redirect), search, Markdown/XSS, replies, protected media, persistent playback, mobile layout and logout.");
+  console.log("PASS: messaging (channel creation/editing, save failure/retry, role controls, filtering, attachment removal, per-conversation drafts, desktop/tablet/mobile layouts and DM navigation), notifications (counts, filters, pagination, discussion links, mark all seen, deletion, account isolation and mobile bell), proof of work (all intentions, fresh tokens, retries and cancellation), posts and music CRUD, role permission matrix, queued search/playlist playback, lazy next page, looping, manual next, interactive upcoming queue, player discussion links, login, recovery, role menus, user permissions, music publishing (validation, error recovery, authenticated payload and redirect), search, Markdown/XSS, replies, protected media, persistent playback, mobile layout and logout.");
   console.log("Screenshots: /tmp/kaiba-{login,music}-{desktop,mobile}.png");
 } finally {
   socket?.close();

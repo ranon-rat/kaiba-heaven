@@ -8,6 +8,7 @@ export interface User {
   role_name: string;
   profile_picture_url: string | null;
   profile_banner_url: string | null;
+  public_key: string | null;
   disable: boolean;
   created_at: string;
 }
@@ -59,4 +60,10 @@ export interface PasswordRequest {
   user_id: number;
   created_at: string;
   expires_at: string;
+}
+
+export interface KeyInfo {
+  id: number;
+  public_key: string | null;
+  encrypted_private_key: string | null;
 }

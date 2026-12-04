@@ -1,0 +1,48 @@
+{{define "title"}}Direct messages · Kaiba Heaven{{end}}
+{{define "page"}}dms{{end}}
+{{define "content"}}
+<div class="page-heading messaging-heading">
+  <div><h1 tabindex="-1">Direct messages</h1><p class="muted">Your people, one conversation away.</p></div>
+  <span class="messaging-badge">Encrypted text</span>
+</div>
+<section id="dm-unlock" class="panel stack-form message-unlock" hidden>
+  <span class="icon icon-message" aria-hidden="true"></span>
+  <h2>Welcome back</h2>
+  <p class="muted">Enter your password to unlock your encrypted conversations in this tab.</p>
+  <form id="dm-unlock-form" class="stack-form">
+    <label><span class="field-label">Password</span><input name="password" type="password" autocomplete="current-password" required></label>
+    <button class="button" type="submit">Unlock messages</button>
+  </form>
+  <p id="dm-unlock-status" class="notice" role="status" hidden></p>
+</section>
+<div id="dm-workspace" class="message-layout" hidden>
+  <aside class="message-sidebar" aria-label="Direct messages">
+    <div class="message-sidebar-heading"><div><span class="eyebrow">YOUR INBOX</span><h2>Conversations</h2></div><span class="icon icon-message" aria-hidden="true"></span></div>
+    <form id="dm-search-form" class="message-search">
+      <label><span class="sr-only">Find a member to start a conversation</span><input name="search" type="search" placeholder="Find a member…" autocomplete="off"></label>
+      <button class="icon-button" type="submit" aria-label="Search members" title="Search members"><span class="icon icon-arrow-right" aria-hidden="true"></span></button>
+    </form>
+    <div id="dm-search-results" class="message-search-results" aria-live="polite"></div>
+    <div id="dm-conversations" class="conversation-list"></div>
+    <p class="message-sidebar-note">Search for someone to start a new chat.</p>
+  </aside>
+  <section class="message-panel" aria-label="Direct conversation">
+    <header id="dm-chat-header" class="message-header"><span class="icon icon-message" aria-hidden="true"></span><span class="muted">Your conversations</span></header>
+    <div id="dm-messages" class="message-list" aria-live="polite" aria-label="Messages">
+      <div class="message-welcome"><span class="icon icon-message" aria-hidden="true"></span><h2>Make yourself at home</h2><p>Choose a conversation or find a member to say hello.</p></div>
+    </div>
+    <form id="dm-form" class="message-composer" hidden>
+      <div class="composer-files" aria-live="polite" hidden></div>
+      <div class="composer-bar">
+        <button class="icon-button attach-button" type="button" aria-label="Attach files" title="Attach files"><span class="icon icon-paperclip" aria-hidden="true"></span></button>
+        <input class="sr-only" type="file" name="file" multiple tabindex="-1" aria-label="Attachments">
+        <label class="message-input"><span class="sr-only">Message</span><textarea name="content" rows="1" placeholder="Write an encrypted message…"></textarea></label>
+        <button class="icon-button message-send" type="submit" aria-label="Send message" title="Send message"><span class="icon icon-arrow-right" aria-hidden="true"></span></button>
+      </div>
+      <p class="composer-hint">Text is end-to-end encrypted · Attachments are not encrypted</p>
+    </form>
+    <p id="dm-status" class="notice message-status" role="status" hidden></p>
+  </section>
+</div>
+{{end}}
+{{template "layout" .}}

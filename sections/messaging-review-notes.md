@@ -89,6 +89,16 @@ behaviour that still looks odd or needs a product decision.
   `Content-Disposition: attachment` for non-media files. This prevents an
   uploaded HTML/CSS/JS file from executing in the app origin and avoids the
   shared-cache issue.
+- `src/middlewares/base.go`: added `SignedUserWS`, which accepts the token in
+  the query string for the two message WebSocket routes.
+- `src/controllers/users`: added `GET /users/key-info` so the frontend can
+  unlock keys after a reload.
+- Frontend: added `/dms/index.html`, `/channels/index.html`, sidebar links,
+  `frontend/lib/crypto/` (P-256 ECDH, PBKDF2, AES-GCM), message/channel API
+  clients, WebSocket client, attachment rendering and the two page modules.
+  DMs encrypt `{content, entropy}` with AES-GCM; channels stay plaintext.
+  Both pages load older messages when scrolled to the top and stop once the
+  API returns a short page.
 - `src/db/setup.go`: existing databases did not get the new `public_key` and
   `encrypted_private_key` columns. `ApplyMigrations` now adds them
   idempotently, and `cmd/migrate` uses the same function.
@@ -105,11 +115,12 @@ behaviour that still looks odd or needs a product decision.
 
 ### Critical / must decide before the DM frontend
 
-1. **WebSocket authentication does not work from a browser.**
-   `/messages/dms-ws` is behind `SignedUser`, which reads the
-   `Authorization` header. `new WebSocket()` cannot set that header. The
-   frontend needs a ticket endpoint, a cookie session, or a subprotocol.
-   Putting the 30-day JWT in the query string is not recommended.
+1. **WebSocket authentication uses the token in the query string.**
+   `SignedUserWS` accepts `?token=` for the two message WebSocket routes
+   because browsers cannot set an `Authorization` header on a WebSocket
+   handshake. This works, but the 30-day JWT can appear in proxy logs and
+   browser history. A short-lived ticket endpoint is still the better
+   long-term design.
 
 2. **The cipher-key columns are now defined by the product.**
    `cipher_key` is the shared secret encrypted for the recipient; the
@@ -135,11 +146,13 @@ behaviour that still looks odd or needs a product decision.
 
 ### Message and conversation behaviour
 
-6. **Pagination returns the oldest messages first.**
+6. **Pagination now returns the newest page first and loads older messages
+   on scroll.**
    `GetMessagesFromDirectMessage` and `GetMessagesFromChannel` use
-   `ORDER BY created_at` with `LIMIT/OFFSET`, so page 1 is the oldest page.
-   A chat UI usually wants the newest page first, or a cursor. There is also
-   no `id` tiebreaker for messages created in the same second.
+   `ORDER BY created_at DESC, id DESC` with `LIMIT/OFFSET`. The frontend
+   reverses each page, prepends older pages when the list is scrolled to the
+   top, preserves the scroll position, and stops requesting after a page with
+   fewer than 18 messages.
 
 7. **`NewMessage.NewCipherKey` was removed.**
    The field existed in the request model, but `NewMessage` never read it.

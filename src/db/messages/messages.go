@@ -115,7 +115,7 @@ func (m *MessagesDB) GetIndividualMessage(id int) (*messages.Message, error) {
 func (m *MessagesDB) GetMessagesFromChannel(get *messages.GetChannelMessages) ([]messages.Message, error) {
 	query := BaseMessageSelector + `
 	WHERE m.to_channel=?1
-	ORDER BY m.created_at
+	ORDER BY m.created_at DESC, m.id DESC
 	` + fmt.Sprintf(" LIMIT %d OFFSET %d",
 		consts.LimitElements,
 		(get.Page-1)*consts.LimitElements)
@@ -132,7 +132,7 @@ func (m *MessagesDB) GetMessagesFromDirectMessage(get *messages.GetDirectMessage
 	query := BaseMessageSelector + `
 	WHERE 
 		(m.from_id=?1 AND m.towards_id=?2) OR (m.from_id=?2 AND m.towards_id=?1)
-	ORDER BY m.created_at
+	ORDER BY m.created_at DESC, m.id DESC
 	` + fmt.Sprintf(" LIMIT %d OFFSET %d",
 		consts.LimitElements,
 		(get.Page-1)*consts.LimitElements)

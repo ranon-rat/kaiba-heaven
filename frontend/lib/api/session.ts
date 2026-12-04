@@ -1,7 +1,13 @@
 import { request } from "./base.js";
+import type { KeyInfo } from "./types.js";
 import { createProof, ProofIntention } from "./proof.js";
 
-export async function login(username: string, password: string, signal?: AbortSignal): Promise<{ token: string }> {
+export interface LoginAnswer {
+  token: string;
+  key_info: KeyInfo;
+}
+
+export async function login(username: string, password: string, signal?: AbortSignal): Promise<LoginAnswer> {
   const proof = await createProof(ProofIntention.Login, signal);
   return request("/public/login", {
     method: "POST",

@@ -42,13 +42,29 @@ Already present:
 - `PUT /users/key-info` (registered during this review).
 - Login returns `key_info` with the encrypted private key.
 
+Frontend status (first version):
+
+- `/dms/index.html` and `/channels/index.html` exist and are linked from the
+  sidebar.
+- `frontend/lib/crypto/` implements P-256 ECDH, PBKDF2-SHA256, AES-GCM,
+  private-key envelopes, conversation secrets and message envelopes.
+- Login provisions keys when they are missing and unlocks them when they
+  exist. The unlocked key material lives in `sessionStorage` for the tab.
+- DMs use `{content, entropy}` JSON encrypted with AES-GCM and the
+  conversation shared secret.
+- Channels use plaintext messages.
+- Both pages use the WebSocket streams with `SignedUserWS` and a query token.
+- Both pages load older messages when the user scrolls to the top. The feed
+  stops requesting once a page returns fewer than 18 messages and preserves
+  the scroll position while prepending.
+
 Missing:
 
-- Frontend crypto and key provisioning.
 - Attachment encryption.
-- A browser-compatible WebSocket authentication mechanism.
+- A short-lived WebSocket ticket instead of the session JWT in the query.
 - Client-side re-encryption of the private key and shared secrets on a normal
   password change.
+- A UI to verify or rotate keys.
 
 ## 3. Threat model
 
@@ -302,22 +318,20 @@ decide it because attachments will use the same storage service.
 
 ## 11. WebSocket authentication
 
-The current `/messages/dms-ws` route is behind `middlewares.SignedUser()`,
-which reads the `Authorization` header. Browsers cannot set custom headers on
-`new WebSocket(...)`, so the route is not usable from the browser as written.
+Browsers cannot set custom headers on `new WebSocket(...)`. The first
+frontend version uses `middlewares.SignedUserWS()`, which accepts the token in
+the query string for `/messages/dms-ws` and `/messages/channels-ws`.
 
-Options:
+This works, but the 30-day JWT can appear in proxy logs and browser history.
+The recommended next step is a short-lived one-time ticket:
 
-1. Short-lived one-time ticket: `POST /messages/ws-ticket` returns a random
-   ticket stored in the cache for a few seconds; the WebSocket URL includes
-   the ticket. This avoids putting the long-lived JWT in the URL.
-2. `Sec-WebSocket-Protocol` with a token value. Some proxies handle this
-   poorly.
-3. Cookie-based session. This is the cleanest long-term option but changes
-   the auth model.
+1. `POST /messages/ws-ticket` returns a random ticket stored in the cache for
+   a few seconds.
+2. The WebSocket URL includes the ticket instead of the session JWT.
+3. The ticket is consumed on the handshake.
 
-Recommendation: option 1 for the first version. Do not put the 30-day JWT in
-the query string.
+A cookie-based session is the cleanest long-term option but changes the auth
+model.
 
 ## 12. API changes
 

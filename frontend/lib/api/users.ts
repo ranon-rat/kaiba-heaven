@@ -1,5 +1,5 @@
 import { request, type Query } from "./base.js";
-import type { User } from "./types.js";
+import type { KeyInfo, User } from "./types.js";
 import { createProof, ProofIntention } from "./proof.js";
 
 export function me(): Promise<User> {
@@ -8,6 +8,14 @@ export function me(): Promise<User> {
 
 export function getUser(id: number): Promise<User> {
   return request("/users/individual", { query: { id } });
+}
+
+export function getKeyInfo(): Promise<KeyInfo> {
+  return request("/users/key-info");
+}
+
+export function saveKeyInfo(body: { public_key: string; encrypted_private_key: string }): Promise<{ message: string }> {
+  return request("/users/key-info", { method: "PUT", body });
 }
 
 export function searchUsers(query: Query): Promise<{ users: User[] | null; hasMore: boolean }> {

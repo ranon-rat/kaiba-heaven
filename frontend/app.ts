@@ -20,6 +20,9 @@ import { mountMusicEditor } from "./pages/music-editor.js";
 import { mountPost, mountPosts } from "./pages/posts.js";
 import { mountProfile, mountUserEditor, mountUsers } from "./pages/users.js";
 import { mountNotifications } from "./pages/notifications.js";
+import { mountDMs } from "./pages/dms.js";
+import { mountChannels } from "./pages/channels.js";
+import { clearUnlocked } from "./lib/crypto/session.js";
 import { refreshNotificationCount } from "./lib/ui/notification-count.js";
 
 function closeMenu(): void {
@@ -92,6 +95,7 @@ async function mountPage(): Promise<void> {
     const expired = error instanceof Error && "status" in error && error.status === 401;
     if (expired) {
       clearToken();
+      clearUnlocked();
       stopPlayer();
       if (!isPublic) {
         await navigate("/login/index.html");
@@ -148,6 +152,12 @@ async function mountPage(): Promise<void> {
       case "notifications":
         mountNotifications();
         break;
+      case "dms":
+        await mountDMs(viewer);
+        break;
+      case "channels":
+        await mountChannels(viewer);
+        break;
       case "playlist-detail":
         await mountPlaylist(viewer);
         break;
@@ -196,6 +206,7 @@ find<HTMLButtonElement>("#logout").addEventListener("click", () => {
   control.disabled = true;
   void logout().then(async () => {
     clearToken();
+    clearUnlocked();
     stopPlayer();
     await navigate("/login/index.html");
   }).catch((error: unknown) => {
@@ -206,6 +217,9 @@ find<HTMLButtonElement>("#logout").addEventListener("click", () => {
 });
 window.addEventListener("storage", (event) => {
   if (event.key === tokenKey) {
+    if (!event.newValue) {
+      clearUnlocked();
+    }
     stopPlayer();
     void mountPage();
   }

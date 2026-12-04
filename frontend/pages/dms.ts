@@ -1,0 +1,423 @@
+import * as api from "../lib/api/messages.js";
+import type { CipherKey, DirectMessageEvent, Message, WhoTalkedTo } from "../lib/api/messages.js";
+import { searchUsers, getUser } from "../lib/api/users.js";
+import type { User } from "../lib/api/types.js";
+import {
+  decryptFromSender,
+  decryptMessage,
+  decryptWithPassword,
+  encryptForRecipient,
+  encryptMessage,
+  encryptWithPassword,
+} from "../lib/crypto/conversation.js";
+import { randomBase64 } from "../lib/crypto/base64.js";
+import { importPublicKey } from "../lib/crypto/keys.js";
+import {
+  getUnlocked,
+  loadUnlocked,
+  storeUnlocked,
+  unlockFromServer,
+  type UnlockedKeys,
+} from "../lib/crypto/session.js";
+import { dateLabel, element, errorMessage, find, formValue, notice, submit } from "../lib/dom.js";
+import { image } from "../lib/media.js";
+import { attachments } from "../lib/ui/attachments.js";
+import { createMessageFeed, type MessageFeed } from "../lib/ui/message-feed.js";
+import { messageBack, setupMessaging } from "../lib/ui/messaging.js";
+import { connectMessages } from "../lib/ws.js";
+
+const outgoing = new Map<number, string>();
+const incoming = new Map<number, string>();
+const users = new Map<number, User>();
+
+let viewer: User;
+let messaging: ReturnType<typeof setupMessaging>;
+let unlocked: UnlockedKeys;
+let activeUser: User | null = null;
+let feed: MessageFeed<Message> | null = null;
+let closeSocket: (() => void) | null = null;
+
+async function userByID(id: number): Promise<User> {
+  const cached = users.get(id);
+  if (cached) {
+    return cached;
+  }
+  const user = await getUser(id);
+  users.set(id, user);
+  return user;
+}
+
+async function loadSecrets(): Promise<void> {
+  outgoing.clear();
+  incoming.clear();
+  const keys = await api.getCipherKeys();
+  for (const key of keys) {
+    try {
+      if (key.from_id === viewer.id) {
+        const secret = await decryptWithPassword(key.encrypted_shared_secret, unlocked.passwordKey);
+        outgoing.set(key.towards_id, secret);
+      } else if (key.towards_id === viewer.id) {
+        const sender = await userByID(key.from_id);
+        if (!sender.public_key) {
+          continue;
+        }
+        const secret = await decryptFromSender(
+          key.cipher_key,
+          unlocked.privateKey,
+          await importPublicKey(sender.public_key),
+        );
+        incoming.set(key.from_id, secret);
+      }
+    } catch (error) {
+      console.error("Could not unlock a conversation key.", error);
+    }
+  }
+}
+
+async function updateSecretFromKey(key: CipherKey): Promise<void> {
+  try {
+    if (key.from_id === viewer.id) {
+      const secret = await decryptWithPassword(key.encrypted_shared_secret, unlocked.passwordKey);
+      outgoing.set(key.towards_id, secret);
+    } else if (key.towards_id === viewer.id) {
+      const sender = await userByID(key.from_id);
+      if (!sender.public_key) {
+        return;
+      }
+      const secret = await decryptFromSender(
+        key.cipher_key,
+        unlocked.privateKey,
+        await importPublicKey(sender.public_key),
+      );
+      incoming.set(key.from_id, secret);
+    }
+  } catch (error) {
+    console.error("Could not unlock the new conversation key.", error);
+  }
+}
+
+async function ensureOutgoingSecret(userID: number): Promise<string> {
+  const existing = outgoing.get(userID);
+  if (existing) {
+    return existing;
+  }
+  const recipient = await userByID(userID);
+  if (!recipient.public_key) {
+    throw new Error("This member has not set up encryption keys yet.");
+  }
+  const secret = randomBase64(32);
+  const cipherKey = await encryptForRecipient(
+    secret,
+    unlocked.privateKey,
+    await importPublicKey(recipient.public_key),
+  );
+  const encryptedSharedSecret = await encryptWithPassword(secret, unlocked.passwordKey);
+  try {
+    await api.newCipherKey({
+      towards_id: userID,
+      cipher_key: cipherKey,
+      encrypted_shared_secret: encryptedSharedSecret,
+    });
+    outgoing.set(userID, secret);
+    return secret;
+  } catch (error) {
+    // Another tab may have created the same directional key first.
+    await loadSecrets();
+    const existing = outgoing.get(userID);
+    if (existing) {
+      return existing;
+    }
+    throw error;
+  }
+}
+
+function secretFor(message: Message): string | null {
+  if (message.from_id === viewer.id) {
+    return message.towards_id === null ? null : outgoing.get(message.towards_id) ?? null;
+  }
+  return incoming.get(message.from_id) ?? null;
+}
+
+async function decryptContent(message: Message): Promise<string> {
+  if (!message.content) {
+    return "";
+  }
+  const secret = secretFor(message);
+  if (!secret) {
+    return "[Encrypted message — key unavailable]";
+  }
+  try {
+    return await decryptMessage(message.content, secret);
+  } catch {
+    return "[Unable to decrypt this message]";
+  }
+}
+
+async function decryptPreview(item: WhoTalkedTo): Promise<string> {
+  if (!item.last_message) {
+    return "No messages yet";
+  }
+  const secret = item.from_id === viewer.id
+    ? outgoing.get(item.towards_id)
+    : incoming.get(item.from_id);
+  if (!secret) {
+    return "Encrypted message";
+  }
+  try {
+    return await decryptMessage(item.last_message, secret);
+  } catch {
+    return "Encrypted message";
+  }
+}
+
+function messageNode(message: Message): HTMLElement {
+  const article = element("article", "message-bubble");
+  if (message.from_id === viewer.id) {
+    article.dataset.own = "true";
+  }
+  const meta = element("div", "message-meta");
+  meta.append(
+    element("strong", "", `@${message.from_username ?? "member"}`),
+    element("time", "", new Date(message.created_at).toLocaleString()),
+  );
+  const text = element("p", "message-text", "Decrypting…");
+  article.append(meta, text);
+  if (message.files_urls) {
+    article.append(attachments(message.files_urls, message.files_types));
+  }
+  void decryptContent(message).then((content) => {
+    if (article.isConnected) {
+      text.textContent = content;
+    }
+  });
+  return article;
+}
+
+function createFeed(user: User): MessageFeed<Message> {
+  return createMessageFeed<Message>({
+    root: find<HTMLElement>("#dm-messages"),
+    pageSize: 18,
+    load: (page) => api.getDirectMessages(user.id, page),
+    render: messageNode,
+    key: (message) => message.id,
+    empty: () => element("p", "empty-state", "No messages yet. Say hello."),
+    onError: (error) => notice(find<HTMLElement>("#dm-status"), errorMessage(error), "error"),
+  });
+}
+
+async function selectUser(user: User): Promise<void> {
+  activeUser = user;
+  const header = find<HTMLElement>("#dm-chat-header");
+  const identity = element("div", "message-identity");
+  identity.append(image(user.profile_picture_url, user.username, "avatar"), element("div"));
+  const text = identity.lastElementChild as HTMLElement;
+  text.append(element("strong", "", user.name), element("small", "", `@${user.username}`));
+  header.replaceChildren(messageBack("conversations"), identity);
+  find<HTMLFormElement>("#dm-form").hidden = false;
+  for (const row of document.querySelectorAll<HTMLElement>("[data-dm-user]")) {
+    row.dataset.active = String(Number(row.dataset.dmUser) === user.id);
+    row.setAttribute("aria-current", row.dataset.active);
+  }
+  messaging.open(user.id);
+  feed?.destroy();
+  feed = createFeed(user);
+  await feed.reset();
+}
+
+function conversationRow(item: WhoTalkedTo): HTMLElement {
+  const row = element("button", "conversation-row");
+  row.type = "button";
+  row.dataset.dmUser = String(item.user_id);
+  row.dataset.active = String(activeUser?.id === item.user_id);
+  row.setAttribute("aria-current", row.dataset.active);
+  const avatar = image(item.profile_picture_url, item.username, "avatar");
+  const body = element("span", "conversation-body");
+  const title = element("span", "conversation-title");
+  title.append(element("strong", "", item.name), element("small", "", `@${item.username}`));
+  const preview = element("span", "conversation-preview", "Encrypted message");
+  body.append(title, preview);
+  const time = element("time", "conversation-time", dateLabel(item.last_message_at));
+  row.append(avatar, body, time);
+  void decryptPreview(item).then((value) => {
+    if (row.isConnected) {
+      preview.textContent = value;
+    }
+  });
+  row.addEventListener("click", () => {
+    void userByID(item.user_id).then(selectUser).catch((error: unknown) => {
+      notice(find<HTMLElement>("#page-status"), errorMessage(error), "error");
+    });
+  });
+  return row;
+}
+
+async function loadConversations(): Promise<void> {
+  const items = await api.getTalkedTo();
+  const root = find<HTMLElement>("#dm-conversations");
+  if (!items.length) {
+    root.replaceChildren(element("p", "empty-state", "No conversations yet. Search for a member to start one."));
+    return;
+  }
+  root.replaceChildren(...items.map(conversationRow));
+}
+
+async function handleEvent(value: unknown): Promise<void> {
+  if (!document.querySelector("#dm-workspace")) {
+    return;
+  }
+  const event = value as DirectMessageEvent;
+  if (event.cipher_key?.id) {
+    await updateSecretFromKey(event.cipher_key);
+    await loadConversations();
+    if (activeUser) {
+      await feed?.reset();
+    }
+  }
+  const message = event.incoming_message;
+  if (!message?.id) {
+    return;
+  }
+  const belongs = activeUser !== null && (
+    (message.from_id === activeUser.id && message.towards_id === viewer.id) ||
+    (message.from_id === viewer.id && message.towards_id === activeUser.id)
+  );
+  if (belongs) {
+    feed?.append(message);
+  }
+  void loadConversations();
+}
+
+function connectSocket(): void {
+  closeSocket?.();
+  closeSocket = connectMessages("/messages/dms-ws", handleEvent);
+}
+
+function setupSearch(): void {
+  const form = find<HTMLFormElement>("#dm-search-form");
+  const results = find<HTMLElement>("#dm-search-results");
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const search = formValue(form, "search");
+    if (!search) {
+      results.replaceChildren();
+      return;
+    }
+    void searchUsers({ search: `%${search}%`, page: 1, "order-by": 2, desc: true }).then((result) => {
+      const matches = (result.users ?? []).filter((user) => user.id !== viewer.id);
+      if (!matches.length) {
+        results.replaceChildren(element("p", "empty-state", "No members found."));
+        return;
+      }
+      results.replaceChildren(...matches.map((user) => {
+        const row = element("button", "conversation-row");
+        row.type = "button";
+        row.append(image(user.profile_picture_url, user.username, "avatar"));
+        const body = element("span", "conversation-body");
+        body.append(element("strong", "", user.name), element("small", "", `@${user.username}`));
+        row.append(body);
+        row.addEventListener("click", () => {
+          results.replaceChildren();
+          form.reset();
+          void selectUser(user).catch((error: unknown) => {
+            notice(find<HTMLElement>("#page-status"), errorMessage(error), "error");
+          });
+        });
+        return row;
+      }));
+    }).catch((error: unknown) => {
+      notice(find<HTMLElement>("#page-status"), errorMessage(error), "error");
+    });
+  });
+}
+
+function setupComposer(): void {
+  const form = find<HTMLFormElement>("#dm-form");
+  const status = find<HTMLElement>("#dm-status");
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const target = activeUser;
+    if (!target) {
+      return;
+    }
+    void submit(form, status, async () => {
+      const content = formValue(form, "content");
+      const files = find<HTMLInputElement>('[name="file"]', form).files;
+      if (!content && (!files || files.length === 0)) {
+        throw new Error("Write a message or attach a file.");
+      }
+      const secret = await ensureOutgoingSecret(target.id);
+      const body = new FormData();
+      body.set("towards_id", String(target.id));
+      body.set("content", content ? await encryptMessage(content, secret) : "");
+      if (files) {
+        for (const file of files) {
+          body.append("file", file);
+        }
+      }
+      await api.sendMessage(body);
+      messaging.clear(target.id);
+      if (activeUser?.id === target.id) await feed?.reset();
+      await loadConversations();
+      notice(status, "Message sent.", "success");
+    });
+  });
+}
+
+async function start(keys: UnlockedKeys): Promise<void> {
+  unlocked = keys;
+  await loadSecrets();
+  messaging = setupMessaging("dm");
+  setupSearch();
+  setupComposer();
+  await loadConversations();
+  const target = Number(new URLSearchParams(location.search).get("user-id"));
+  if (Number.isInteger(target) && target > 0 && target !== viewer.id) {
+    try {
+      await selectUser(await userByID(target));
+    } catch (error) {
+      console.error("Could not open the requested conversation.", error);
+    }
+  }
+  connectSocket();
+  document.addEventListener("page:leave", () => {
+    closeSocket?.();
+    feed?.destroy();
+    feed = null;
+  }, { once: true });
+}
+
+export async function mountDMs(currentViewer: User): Promise<void> {
+  viewer = currentViewer;
+  activeUser = null;
+  feed?.destroy();
+  feed = null;
+  outgoing.clear();
+  incoming.clear();
+  users.clear();
+  const unlockPanel = find<HTMLElement>("#dm-unlock");
+  const workspace = find<HTMLElement>("#dm-workspace");
+  const keys = getUnlocked() ?? await loadUnlocked();
+  if (keys) {
+    unlockPanel.hidden = true;
+    workspace.hidden = false;
+    await start(keys);
+    return;
+  }
+
+  workspace.hidden = true;
+  unlockPanel.hidden = false;
+  const form = find<HTMLFormElement>("#dm-unlock-form");
+  const status = find<HTMLElement>("#dm-unlock-status");
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    void submit(form, status, async () => {
+      const password = formValue(form, "password");
+      const unlockedKeys = await unlockFromServer(password);
+      await storeUnlocked(unlockedKeys);
+      form.reset();
+      unlockPanel.hidden = true;
+      workspace.hidden = false;
+      await start(unlockedKeys);
+    });
+  });
+}

@@ -42,6 +42,8 @@ All text, including page titles and the brand, uses the system Courier font stac
 | `/posts/individual.html?id=...` | Read a post, its discussion and permitted edit/delete actions. |
 | `/posts/edit.html` | Publish a post, or edit one via `?id=...`. |
 | `/notifications/index.html` | Read notifications, open discussions, mark all as seen, or delete all. |
+| `/dms/index.html` | End-to-end encrypted direct messages. |
+| `/channels/index.html` | Public channel conversations. |
 | `/catkeys/index.html` | Category and keyword list for administrators, with deletion for the superadmin. |
 | `/password-requests/index.html` | Superadmin review of password requests. |
 
@@ -58,6 +60,12 @@ The music page includes a New music form. It posts the source URL and optional t
 Posts support Markdown, thumbnails, categories and keywords. Editing preserves an omitted thumbnail. Delete actions ask for confirmation. Normal users manage their own content; admins also manage content by normal users and deleted authors; superadmins manage all content. Direct editor URLs check these same permissions before showing a form.
 
 The player supports native seeking and remains mounted during internal navigation. It plays the current search list first, requests and appends another page only when needed, and loops back to the beginning when the results are exhausted. Selecting a playlist uses that playlist as the queue. Clicking the track area in the player opens its internal discussion section without stopping the audio. The Next track button uses the same queue and pagination as automatic advancement. Up next shows the loaded upcoming tracks, allows selecting one directly, and marks the wrap back to the beginning. Opening this list does not fetch another search page. Reloading the whole page stops playback. Authenticated local audio loads as a Blob before playback.
+
+## Direct messages and channels
+
+`/dms/index.html` uses P-256 ECDH, PBKDF2-SHA256 and AES-GCM from the Web Crypto API. The private key is encrypted with the account password and uploaded through `/users/key-info`; the unlocked key material is kept in `sessionStorage` for the current tab. Conversation secrets are created with `/messages/cipherkey/new`, and direct-message text is stored as an AES-GCM envelope around `{content, entropy}`. Channels are public and plaintext.
+
+The two message pages use the WebSocket streams. Because browsers cannot set an `Authorization` header on a WebSocket handshake, the socket URL carries the session token in the query string. This is a first-version tradeoff; a short-lived ticket is the preferred follow-up.
 
 ## Notifications
 

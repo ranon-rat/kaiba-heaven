@@ -17,6 +17,8 @@ export interface Message {
   content: string | null;
   created_at: string;
   from_username: string | null;
+  from_name: string | null;
+  from_profile_picture: string | null;
   files_urls: string;
   files_ids: string;
   files_types: string;

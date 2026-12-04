@@ -114,7 +114,7 @@ const directMessages = [];
 const cipherKeys = [];
 const channelMessages = Array.from({length:25}, (_, index) => ({
   id:index + 1, from_id:1, towards_id:null, to_channel:1, content:`Message ${index + 1}`,
-  created_at:`2026-11-26T12:00:${String(index).padStart(2, '0')}Z`, from_username:'superadmin',
+  created_at:`2026-11-26T12:00:${String(index).padStart(2, '0')}Z`, from_username:'superadmin', from_name:'Network Member', from_profile_picture:'/uploads/avatar.png',
   files_urls:'', files_ids:'', files_types:'',
 }));
 
@@ -294,7 +294,7 @@ const server = createServer(async (req, res) => {
     } else if (pathname === "/messages/new-message" && req.method === "POST") {
       const data = await new Response(Buffer.concat(chunks), {headers:{"Content-Type":req.headers['content-type']}}).formData();
       const target = data.has('to_channel') ? channelMessages : directMessages;
-      const message = {id:nextMessageID++, from_id:role, from_username:user(role).username,
+      const message = {id:nextMessageID++, from_id:role, from_username:user(role).username, from_name:user(role).name, from_profile_picture:user(role).profile_picture_url,
         towards_id:data.has('towards_id') ? Number(data.get('towards_id')) : null,
         to_channel:data.has('to_channel') ? Number(data.get('to_channel')) : null,
         content:String(data.get('content')), created_at:'2026-11-26T13:00:00Z', files_urls:'', files_ids:'', files_types:''};
@@ -685,6 +685,11 @@ try {
     await waitFor(`location.href === ${JSON.stringify(point.href)} && Boolean(document.querySelector(${JSON.stringify(detail)}))`);
   }
   assert.deepEqual(await evaluate(`(async () => {
+    const {messageHeader}=await import('/js/lib/ui/message-header.js');
+    const header=messageHeader({from_id:2,from_name:'<img src=x onerror=window.senderXSS=true>',from_username:'member',from_profile_picture:null,created_at:'2026-12-03T12:00:00Z'});
+    return {fallback:header.querySelector('.message-avatar').dataset.fallback,unsafe:Boolean(header.querySelector('img,script,[onerror]')),name:header.querySelector('strong').textContent};
+  })()`), {fallback:'<',unsafe:false,name:'<img src=x onerror=window.senderXSS=true>'});
+  assert.deepEqual(await evaluate(`(async () => {
     const {createMessageFeed}=await import('/js/lib/ui/message-feed.js');
     const root=document.createElement('div');
     root.style.cssText='position:fixed;top:0;left:0;width:200px;height:120px;overflow:auto;z-index:100';
@@ -713,6 +718,10 @@ try {
   await route("/channels/index.html?channel-id=1", "#channel-messages .message-bubble");
   await waitFor("document.querySelectorAll('#channel-messages .message-bubble').length === 18");
   assert.equal(await evaluate("document.querySelector('#channel-messages .message-bubble:last-child .message-text').textContent.trim()"), "Message 25");
+  await waitFor("document.querySelector('#channel-messages .message-bubble:last-child .message-avatar img')?.naturalWidth > 0");
+  assert.equal(await evaluate("document.querySelector('#channel-messages .message-bubble:last-child .message-author-name').textContent"),'Network Member');
+  assert.equal(await evaluate("document.querySelector('#channel-messages .message-bubble:last-child .message-author').getAttribute('href')"),'/users/profile.html?id=1');
+
   await evaluate("document.querySelector('#channel-messages').scrollTop = 0; document.querySelector('#channel-messages').dispatchEvent(new Event('scroll'))");
   await waitFor("document.querySelectorAll('#channel-messages .message-bubble').length === 25");
   assert.equal(await evaluate("document.querySelector('#channel-messages .message-bubble:first-child .message-text').textContent.trim()"), "Message 1");
@@ -730,6 +739,8 @@ try {
   assert.ok(observed.some(item => item.path === '/messages/new-message' && item.method === 'POST'));
   // Exercise actual key defaults (including a real Shift+Enter newline), IME and repeat guards.
   const channelSends = observed.filter(item => item.path === '/messages/new-message').length;
+  await send('Emulation.setFocusEmulationEnabled', {enabled:true});
+  await send('Page.bringToFront');
   await evaluate("document.querySelector('#channel-form textarea').focus()");
   await send('Input.insertText', {text:'**Keyboard message**'});
   await send('Input.dispatchKeyEvent', {type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13,modifiers:8,text:'\r'});
@@ -854,6 +865,8 @@ try {
   await evaluate(`{const form=document.querySelector('#dm-messages .message-edit-form');form.querySelector('textarea').value=${JSON.stringify('**Private Markdown**\nUpdated in private')};form.requestSubmit()}`);
   await waitFor("document.querySelector('#dm-messages .message-text').textContent.includes('Updated in private')");
   assert.equal(directMessages[0].content.includes('Updated in private'),false);
+  await waitFor("document.querySelector('#dm-messages .message-avatar img')?.naturalWidth > 0");
+  assert.equal(await evaluate("document.querySelector('#dm-messages .message-author-name').textContent"),'Network Member');
   await screenshot('dms-desktop');
   await send("Emulation.setDeviceMetricsOverride", {width:390,height:844,deviceScaleFactor:1,mobile:true});
   assert.equal(await evaluate("document.documentElement.scrollWidth <= innerWidth"), true);

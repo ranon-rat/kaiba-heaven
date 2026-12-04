@@ -22,6 +22,7 @@ import {
 import { dateLabel, element, errorMessage, find, formValue, notice, submit } from "../lib/dom.js";
 import { image } from "../lib/media.js";
 import { markdown } from "../lib/markdown.js";
+import { messageHeader } from "../lib/ui/message-header.js";
 import { messageActions } from "../lib/ui/message-actions.js";
 import { attachments } from "../lib/ui/attachments.js";
 import { createMessageFeed, type MessageFeed } from "../lib/ui/message-feed.js";
@@ -177,11 +178,7 @@ function messageNode(message: Message): HTMLElement {
   if (message.from_id === viewer.id) {
     article.dataset.own = "true";
   }
-  const meta = element("div", "message-meta");
-  meta.append(
-    element("strong", "", `@${message.from_username ?? "member"}`),
-    element("time", "", new Date(message.created_at).toLocaleString()),
-  );
+  const meta = messageHeader(message);
   const text = element("div", "message-text markdown", "Decrypting…");
   article.append(meta, text);
   const actions = message.from_id === viewer.id ? messageActions(message, {

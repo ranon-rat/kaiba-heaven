@@ -14,6 +14,14 @@
     <p class="muted small">Use the same message password on your other computers. It is never saved or sent to the server. Your account password cannot recover it. The saved copy is removed when you sign out or your session expires.</p>
     <button class="button" type="submit">Save and open messages</button>
   </form>
+  <form id="dm-reset-form" class="stack-form" hidden>
+    <p class="muted small">Resetting permanently deletes your direct messages and their conversation keys.</p>
+    <label><span class="field-label">Account password</span><input name="account_password" type="password" autocomplete="current-password" required></label>
+    <label><span class="field-label">New message password</span><input name="password" type="password" autocomplete="new-password" required></label>
+    <label><span class="field-label">Confirm new message password</span><input name="confirmation" type="password" autocomplete="new-password" required></label>
+    <button class="button" type="submit">Reset message password</button>
+    <button id="dm-cancel-reset" class="text-button text-link small" type="button">Cancel</button>
+  </form>
   <button id="dm-back-unlock" class="text-button text-link small" type="button" hidden>Back to unlock</button>
   <button id="dm-reset" class="text-button danger small" type="button" hidden>Forgot your password?</button>
   <p id="dm-unlock-status" class="notice" role="status" hidden></p>

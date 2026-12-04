@@ -1078,17 +1078,39 @@ try {
   await evaluate("document.querySelector('#dm-lock').click()");
   await waitFor("!document.querySelector('#dm-unlock-form').hidden");
   const channelsBeforeReset=JSON.stringify(channelMessages);
-  await evaluate("window.confirm=()=>false;document.querySelector('#dm-reset').click()");
-  assert.ok(serverKeys.get(1));
-  await evaluate("window.confirm=()=>true;document.querySelector('#dm-reset').click()");
-  await waitFor("!document.querySelector('#dm-device-form').hidden");
+  const recoveryStart = observed.length;
+  await evaluate("document.querySelector('#dm-reset').click();document.querySelector('#dm-cancel-reset').click()");
+  assert.equal(await evaluate("document.querySelector('#dm-reset-form').hidden"), true);
+  assert.equal(observed.slice(recoveryStart).some(item=>item.path==='/messages/password/reset'), false);
+  const recoveryPassword = 'replacement dm password';
+  await evaluate(`{
+    document.querySelector('#dm-reset').click();
+    const form=document.querySelector('#dm-reset-form');
+    form.elements.account_password.value='wrong';
+    form.elements.password.value=${JSON.stringify(recoveryPassword)};
+    form.elements.confirmation.value=${JSON.stringify(recoveryPassword)};
+    form.requestSubmit();
+  }`);
+  await waitFor("document.querySelector('#dm-unlock-status').textContent === 'Password is not valid'");
+  assert.equal(observed.slice(recoveryStart).some(item=>item.path==='/messages/password/reset'||item.path==='/public/unlog'), false);
+  await evaluate("document.querySelector('#dm-reset-form [name=account_password]').value='password';document.querySelector('#dm-reset-form').requestSubmit()");
+  await waitFor("!document.querySelector('#dm-workspace').hidden");
+  assert.deepEqual(observed.slice(recoveryStart).filter(item=>['/public/login','/public/unlog','/messages/password/reset'].includes(item.path)).map(item=>item.path),
+    ['/public/login','/public/login','/public/unlog','/messages/password/reset']);
+  assert.equal(observed.slice(recoveryStart).some(item=>item.raw.includes(recoveryPassword)), false);
   assert.equal(cipherKeys.length,0);
   assert.equal(JSON.stringify(serverKeys.get(1)),serverCopyA,'Forgotten DM password must preserve account identity');
   assert.equal(JSON.stringify(channelMessages),channelsBeforeReset);
-  assert.equal(await evaluate("localStorage.getItem('kaiba.dm.device.1')"),null);
+  assert.ok(await evaluate("localStorage.getItem('kaiba.dm.device.1')"));
   await evaluate("import('/js/lib/crypto/session.js').then(m=>m.clearUnlocked())");
   await route('/dms/index.html','#dm-unlock-form');
   await waitFor("!document.querySelector('#dm-unlock-form').hidden");
+  await evaluate(`{
+    const form=document.querySelector('#dm-unlock-form');
+    form.elements.password.value=${JSON.stringify(recoveryPassword)};
+    form.requestSubmit();
+  }`);
+  await waitFor("!document.querySelector('#dm-workspace').hidden");
   assert.equal(await evaluate("Boolean(document.querySelector('#dm-legacy'))"),false);
   assert.equal(observed.filter(item=>item.path==='/users/key-info').length,keyInfoRequestsBeforeDMs,'DM entry, setup, unlock, password change and reset must make zero key-info requests');
   rejectDMKeyInfoRequests=false;

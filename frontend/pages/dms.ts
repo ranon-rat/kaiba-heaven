@@ -1,5 +1,7 @@
 import { setupPasswordVisibility } from "../lib/ui/password-visibility.js";
 import * as api from "../lib/api/messages.js";
+import { getToken, setToken } from "../lib/api/base.js";
+import { login, logout } from "../lib/api/session.js";
 import type { CipherKey, DirectMessageEvent, Message, WhoTalkedTo } from "../lib/api/messages.js";
 import { searchUsers, getUser } from "../lib/api/users.js";
 import type { KeyInfo, User } from "../lib/api/types.js";
@@ -12,15 +14,17 @@ import {
   encryptWithPassword,
   usesMessagePassword,
 } from "../lib/crypto/conversation.js";
-import { clearDeviceVaults, hasDeviceVault, saveDeviceVault, unlockDeviceVault } from "../lib/crypto/device-vault.js";
+import { hasDeviceVault, saveDeviceVault, unlockDeviceVault } from "../lib/crypto/device-vault.js";
 import { navigate } from "../lib/navigation.js";
 import { pageSignal } from "../lib/page-signal.js";
 import { randomBase64 } from "../lib/crypto/base64.js";
-import { importPublicKey } from "../lib/crypto/keys.js";
+import { deriveMessagePasswordKey, importPublicKey, unlockKeys } from "../lib/crypto/keys.js";
 import {
   getUnlocked,
   getPreparedKeys,
+  keySessionVersion,
   lockMessages,
+  rememberAccountKeys,
   storeUnlocked,
   getMessageKeyInfo,
   unlockLocalMessages,
@@ -543,7 +547,7 @@ export async function mountDMs(currentViewer: User): Promise<void> {
     status.hidden = true;
   });
   find<HTMLButtonElement>("#dm-reset").hidden = !info.public_key;
-  setupReset(status);
+  setupReset(currentViewer, unlockForm, setupForm, back, status, signal);
   setupForm.addEventListener("submit", (event) => {
     event.preventDefault();
     void submit(setupForm, status, async () => {
@@ -590,17 +594,71 @@ export async function mountDMs(currentViewer: User): Promise<void> {
   });
 }
 
-function setupReset(status: HTMLElement): void {
+function setupReset(
+  account: User,
+  unlockForm: HTMLFormElement,
+  setupForm: HTMLFormElement,
+  back: HTMLButtonElement,
+  status: HTMLElement,
+  signal: AbortSignal,
+): void {
   const button = find<HTMLButtonElement>("#dm-reset");
+  const form = find<HTMLFormElement>("#dm-reset-form");
+  const cancel = find<HTMLButtonElement>("#dm-cancel-reset", form);
+  const title = find<HTMLElement>("#dm-unlock-title");
+  const description = find<HTMLElement>("#dm-unlock-description");
+  let previous = unlockForm;
+  let previousTitle = "";
+  let showBack = false;
   button.addEventListener("click", () => {
-    if (button.disabled || !confirm("Permanently delete ALL your sent and received direct messages, conversation keys for both participants? Public channels are kept. This cannot be undone.")) return;
-    button.disabled = true;
-    void resetMessages().then(async () => {
-      clearDeviceVaults();
-      closeSocket?.();
-      outgoing.clear();
-      incoming.clear();
-      await navigate("/dms/index.html");
-    }).catch((error: unknown) => notice(status,errorMessage(error),"error")).finally(() => { button.disabled = false; });
+    previous = setupForm.hidden ? unlockForm : setupForm;
+    previousTitle = title.textContent ?? "";
+    showBack = !back.hidden;
+    previous.hidden = back.hidden = button.hidden = status.hidden = true;
+    title.textContent = "Reset your message password";
+    description.hidden = true;
+    form.hidden = false;
+    find<HTMLInputElement>('[name="account_password"]', form).focus();
+  });
+  cancel.addEventListener("click", () => {
+    form.reset();
+    form.hidden = status.hidden = true;
+    previous.hidden = button.hidden = false;
+    back.hidden = !showBack;
+    title.textContent = previousTitle;
+    description.hidden = false;
+    button.focus();
+  });
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    void submit(form, status, async () => {
+      const data = new FormData(form);
+      const accountPassword = String(data.get("account_password") ?? "");
+      const password = String(data.get("password") ?? "");
+      if (password !== data.get("confirmation")) throw new Error("The message passwords do not match.");
+      const currentToken = getToken();
+      cancel.disabled = true;
+      try {
+        const { token, key_info: info } = await login(account.username, accountPassword, signal);
+        if (info.id !== account.id) throw new Error("The account session has changed.");
+        const accountKeys = await unlockKeys(accountPassword, info);
+        const keys = { ...accountKeys, passwordKey: await deriveMessagePasswordKey(password, accountKeys.publicKey) };
+        if (signal.aborted || currentToken !== getToken()) return;
+        await logout();
+        if (currentToken !== getToken()) return;
+        setToken(token);
+        rememberAccountKeys(accountKeys, info, token, keySessionVersion());
+        if (signal.aborted) return;
+        await resetMessages();
+        if (token !== getToken()) return;
+        await saveDeviceVault(account.id, password, keys, info);
+        if (signal.aborted) return;
+        storeUnlocked(keys, info);
+        form.reset();
+        await navigate("/dms/index.html");
+      } finally {
+        cancel.disabled = false;
+      }
+    });
   });
 }

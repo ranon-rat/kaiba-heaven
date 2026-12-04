@@ -16,6 +16,7 @@ func Setup(app *fiber.App, repos *domain.Repositories) {
 
 	g.Get("/search", SearchNotifications)
 	g.Put("/make-seen", MakeNotificationsSeen)
+	g.Put("/seen", MakeSelectedNotificationsSeen)
 	g.Delete("/delete-all", DeleteAllNotifications)
 	g.Get("/not-seen", GetNotSeenNotifications)
 

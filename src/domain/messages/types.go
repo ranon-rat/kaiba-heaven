@@ -42,11 +42,12 @@ type UpdateMessage struct {
 
 type Message struct {
 	UpdateMessage
-	FromUsername *string   `json:"from_username" db:"from_username"`
-	CreatedAt    time.Time `json:"created_at" db:"created_at"`
-	FilesURLs    string    `json:"files_urls" db:"file_urls"`
-	FilesIDs     string    `json:"files_ids" db:"file_ids"`
-	FilesTypes   string    `json:"files_types" db:"file_types"`
+	FromUsername *string `json:"from_username" db:"from_username"`
+
+	CreatedAt  time.Time `json:"created_at" db:"created_at"`
+	FilesURLs  string    `json:"files_urls" db:"file_urls"`
+	FilesIDs   string    `json:"files_ids" db:"file_ids"`
+	FilesTypes string    `json:"files_types" db:"file_types"`
 }
 
 // when you want to start a new conversation with someone

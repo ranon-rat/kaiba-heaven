@@ -205,15 +205,17 @@ const server = createServer(async (req, res) => {
       const search = url.searchParams.get('search')?.toLowerCase() ?? '';
       const seen = url.searchParams.get('seen');
       const page = Number(url.searchParams.get('page')) || 1;
-      const items = notifications.filter(item => item.user_id === role && item.content.toLowerCase().includes(search) && (seen === null || item.seen === (seen === 'true')));
+      const after = Number(url.searchParams.get('after-id')) || 0;
+      const items = notifications.filter(item => item.user_id === role && item.id > after && item.content.toLowerCase().includes(search) && (seen === null || item.seen === (seen === 'true')));
       json(items.slice((page-1)*18, page*18));
-    } else if (pathname === '/notifications/make-seen' || pathname === '/notifications/delete-all') {
+    } else if (pathname === '/notifications/make-seen' || pathname === '/notifications/seen' || pathname === '/notifications/delete-all') {
       if (failNextNotificationAction) {
         failNextNotificationAction = false;
         json({message:'Notification update failed. Please try again.'}, 503);
       } else {
         if (req.method === 'PUT') {
-          notifications.filter(item => item.user_id === role).forEach(item => { item.seen = true; });
+          const ids = pathname === '/notifications/seen' ? JSON.parse(raw).ids : null;
+          notifications.filter(item => item.user_id === role && (!ids || ids.includes(item.id))).forEach(item => { item.seen = true; });
         } else if (req.method === 'DELETE') {
           notifications = notifications.filter(item => item.user_id !== role);
         }
@@ -265,7 +267,7 @@ const server = createServer(async (req, res) => {
         to_channel:data.has('to_channel') ? Number(data.get('to_channel')) : null,
         content:String(data.get('content')), created_at:'2026-11-26T13:00:00Z', files_urls:'', files_ids:'', files_types:''};
       target.push(message);
-      json({ message: "done", id: message.id });
+      json({ message: "done", id: message.id, message_data:message });
     } else if (pathname === "/messages/talked-to") {
       json([]);
     } else if (pathname === "/messages/cipherkey/new") {
@@ -570,6 +572,14 @@ try {
   assert.equal(await evaluate("document.querySelector('[data-notification-id=\"3\"]').tagName"), 'ARTICLE');
   assert.equal(await evaluate("document.querySelector('[data-notification-id=\"3\"]').textContent.includes('<img src=x') && !document.querySelector('.notification-row img, .notification-row script') && window.notificationXSS !== true"), true);
   await screenshot('notifications-desktop');
+  await waitFor("document.querySelectorAll('.notification-row[data-seen=true]').length > 0");
+  assert.equal(notifications.find(item => item.id === 18).seen, false, 'Below-the-fold notifications stay unread');
+  assert.equal(notifications.find(item => item.id === 101).seen, false, 'Other accounts stay unread');
+  assert.equal(await evaluate("document.querySelectorAll('.notification-row').length"), 18, 'Automatic acknowledgement keeps pagination and rows stable');
+  const automaticSeen = observed.filter(item => item.path === '/notifications/seen');
+  assert.ok(automaticSeen.length > 0);
+  assert.ok(automaticSeen.every(item => JSON.parse(item.raw).ids.length > 0));
+
   await evaluate("document.querySelector('[data-next]').click()");
   await waitFor("document.querySelector('[data-page-label]').textContent === 'Page 2' && document.querySelectorAll('.notification-row').length === 2");
   await evaluate("document.querySelector('[data-previous]').click()");
@@ -577,7 +587,7 @@ try {
   await evaluate("document.querySelector('[data-notification-id=\"1\"]').click()");
   await waitFor("location.pathname === '/posts/individual.html' && location.hash === '#discussion' && Boolean(document.querySelector('#post-detail h1'))");
   await route('/notifications/index.html', '.notification-row');
-  await evaluate("document.querySelector('#notifications-form [name=search]').value='track'; document.querySelector('#notifications-form').requestSubmit()");
+  await evaluate("document.querySelector('#notifications-form [name=seen]').value=''; document.querySelector('#notifications-form [name=search]').value='track'; document.querySelector('#notifications-form').requestSubmit()");
   await waitFor("document.querySelectorAll('.notification-row').length === 1");
   await evaluate("document.querySelector('[data-notification-id=\"2\"]').click()");
   await waitFor("location.pathname === '/music/comments.html' && location.hash === '#discussion' && Boolean(document.querySelector('#music-detail h1'))");
@@ -585,7 +595,7 @@ try {
   failNextNotificationAction = true;
   await evaluate("document.querySelector('#notifications-mark-seen').click()");
   await waitFor("document.querySelector('#notifications-status').textContent.includes('update failed') && !document.querySelector('#notifications-mark-seen').disabled");
-  assert.equal(await evaluate("document.querySelector('[data-notification-count]').textContent"), '20');
+  assert.equal(Number(await evaluate("document.querySelector('[data-notification-count]').textContent")), notifications.filter(item => item.user_id === 1 && !item.seen).length);
   await evaluate("document.querySelector('#notifications-mark-seen').click()");
   await waitFor("document.querySelector('#notifications-status').textContent === 'All notifications marked as seen.' && document.querySelectorAll('.notification-row').length === 0");
   assert.equal(await evaluate("[...document.querySelectorAll('[data-notification-count]')].every(node => node.hidden)"), true);
@@ -596,6 +606,13 @@ try {
   await evaluate("window.confirm=()=>true; document.querySelector('#notifications-delete-all').click()");
   await waitFor("document.querySelector('#notifications-status').textContent === 'Notifications deleted.' && document.querySelectorAll('.notification-row').length === 0");
   assert.equal(notifications.filter(item => item.user_id === 3).length, 1);
+  notifications.push(...[201,202].map(id => ({id,user_id:1,content:'New reply '+id,redirect_to:'/posts/individual.html?id=1',seen:false,created_at:'2026-11-26T12:00:00Z'})));
+  await route('/notifications/index.html', '.notification-row');
+  await waitFor("document.querySelector('#notifications-status').textContent === 'All notifications marked as seen.' && document.querySelectorAll('.notification-row[data-seen=true]').length === 2");
+  assert.equal(await evaluate("[...document.querySelectorAll('[data-notification-count]')].every(node => node.hidden)"), true);
+  await evaluate("document.querySelector('#notifications-delete-all').click()");
+  await waitFor("document.querySelectorAll('.notification-row').length === 0");
+
   await route('/users/profile.html', '#profile h1');
   const loginProofs = observed.filter(item => item.path === '/public/login').map(item => item.proof);
   assert.equal(loginProofs.length, 2);
@@ -631,6 +648,32 @@ try {
     await evaluate(`document.querySelector(${JSON.stringify(selector)}).querySelector('.card-primary').click()`);
     await waitFor(`location.href === ${JSON.stringify(point.href)} && Boolean(document.querySelector(${JSON.stringify(detail)}))`);
   }
+  assert.deepEqual(await evaluate(`(async () => {
+    const {createMessageFeed}=await import('/js/lib/ui/message-feed.js');
+    const root=document.createElement('div');
+    root.style.cssText='position:fixed;top:0;left:0;width:200px;height:120px;overflow:auto;z-index:100';
+    document.body.append(root);
+    let release;
+    const page=new Promise(resolve=>{release=resolve});
+    const feed=createMessageFeed({root,pageSize:3,load:n=>n===1?page:Promise.resolve([]),render:item=>{const node=document.createElement('article');node.style.height='80px';node.style.flexShrink='0';node.textContent=String(item.id);return node;},key:item=>item.id,empty:()=>document.createElement('p'),onError:error=>{throw error;}});
+    const loading=feed.reset();
+    feed.append({id:20});
+    release([{id:19},{id:18},{id:17}]);
+    await loading;
+    const preserved=root.querySelector('[data-message-id="20"]');
+    feed.append({id:20},true);
+    feed.append({id:22});
+    feed.append({id:21});
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    const ordered=[...root.children].map(node=>Number(node.dataset.messageId));
+    const same=root.querySelector('[data-message-id="20"]')===preserved;
+    root.scrollTop=0;
+    root.dispatchEvent(new Event('scroll'));
+    feed.append({id:23});
+    const stayed=root.scrollTop===0;
+    feed.destroy();root.remove();
+    return {ordered,same,stayed};
+  })()`), {ordered:[17,18,19,20,21,22],same:true,stayed:true});
   await route("/channels/index.html?channel-id=1", "#channel-messages .message-bubble");
   await waitFor("document.querySelectorAll('#channel-messages .message-bubble').length === 18");
   assert.equal(await evaluate("document.querySelector('#channel-messages .message-bubble:last-child .message-text').textContent.trim()"), "Message 25");
@@ -641,8 +684,13 @@ try {
   await evaluate("document.querySelector('#channel-messages').scrollTop = 0; document.querySelector('#channel-messages').dispatchEvent(new Event('scroll'))");
   await sleep(300);
   assert.equal(observed.filter(item => item.path === '/messages/channels' && item.query.includes('page=2')).length, olderRequests);
+  const channelLoadsBeforeSend = observed.filter(item => item.path === '/messages/channels').length;
+  await evaluate("window.retainedChannelMessage = document.querySelector('#channel-messages .message-bubble')");
   await evaluate(`document.querySelector('#channel-form [name=content]').value='A channel reply'; document.querySelector('#channel-form').requestSubmit()`);
   await waitFor("document.querySelector('#channel-status').textContent === 'Message sent.'");
+  assert.equal(observed.filter(item => item.path === '/messages/channels').length, channelLoadsBeforeSend);
+  assert.equal(await evaluate("window.retainedChannelMessage === document.querySelector('#channel-messages .message-bubble')"), true, 'Sending must not blank or rebuild the history');
+
   assert.ok(observed.some(item => item.path === '/messages/new-message' && item.method === 'POST'));
   // Exercise actual key defaults (including a real Shift+Enter newline), IME and repeat guards.
   const channelSends = observed.filter(item => item.path === '/messages/new-message').length;
@@ -711,12 +759,14 @@ try {
   await waitFor("document.querySelectorAll('#dm-search-results .conversation-row').length === 2");
   await evaluate("document.querySelector('#dm-search-results .conversation-row').click()");
   await waitFor("!document.querySelector('#dm-form').hidden && document.querySelector('#dm-messages').textContent.includes('Say hello')");
+  const dmLoadsBeforeSend = observed.filter(item => item.path === '/messages/dms').length;
   const dmMarkdown = '**Private Markdown**\n\n[unsafe](javascript:alert(1)) <script>window.messageXSS=true</script>\n\n' + codeFence + 'javascript\nconst value = 42;\n' + codeFence;
   await evaluate(`document.querySelector('#dm-form textarea').value=${JSON.stringify(dmMarkdown)}; document.querySelector('#dm-form textarea').focus()`);
   await send('Input.dispatchKeyEvent', {type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
   await send('Input.dispatchKeyEvent', {type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
   await waitFor("document.querySelector('#dm-messages .markdown strong')?.textContent === 'Private Markdown'");
   assert.equal(directMessages.length, 1);
+  assert.equal(observed.filter(item => item.path === '/messages/dms').length, dmLoadsBeforeSend);
   assert.equal(directMessages[0].content.includes('Private Markdown'), false, 'DM text reaches the API encrypted');
   assert.equal(await evaluate("Boolean(document.querySelector('#dm-messages .markdown script, #dm-messages .markdown [onerror], #dm-messages .markdown a[href^=javascript]')) || window.messageXSS === true"), false);
   assert.equal(await evaluate("Boolean(document.querySelector('#dm-messages .markdown pre code.hljs'))"), true);

@@ -52,3 +52,25 @@ func GetNotSeenNotifications(c fiber.Ctx) error {
 	})
 
 }
+
+func MakeSelectedNotificationsSeen(c fiber.Ctx) error {
+	var body struct {
+		IDs []int `json:"ids"`
+	}
+	if err := c.Bind().Body(&body); err != nil {
+		return globalsH.ParsingError(c, err)
+	}
+	if len(body.IDs) == 0 || len(body.IDs) > 100 {
+		return globalsH.ManageErrors(c, fiber.StatusBadRequest, "provide between 1 and 100 notification IDs", nil)
+	}
+	for _, id := range body.IDs {
+		if id <= 0 {
+			return globalsH.ManageErrors(c, fiber.StatusBadRequest, "invalid notification ID", nil)
+		}
+	}
+	currentUser, _ := globalsH.GetUser(c)
+	if err := nDB.MakeSelectedNotificationsSeen(currentUser.ID, body.IDs); err != nil {
+		return globalsH.ErrorDB(c, err)
+	}
+	return c.JSON(fiber.Map{"message": "done"})
+}

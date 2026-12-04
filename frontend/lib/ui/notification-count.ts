@@ -14,21 +14,23 @@ function showCount(count: number): void {
   }
 }
 
-export async function refreshNotificationCount(): Promise<void> {
+export async function refreshNotificationCount(): Promise<number | null> {
   const current = ++version;
   const token = getToken();
   if (!token) {
     showCount(0);
-    return;
+    return null;
   }
   try {
     const result = await unreadNotifications();
     if (current === version && token === getToken()) {
       showCount(result.count);
+      return result.count;
     }
   } catch {
     if (current === version && token === getToken()) {
       showCount(0);
     }
   }
+  return null;
 }

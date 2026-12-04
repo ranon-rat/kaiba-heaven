@@ -4,9 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"strconv"
 	"strings"
-	"time"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/ranon-rat/kaiba-heaven/src/domain/messages"
@@ -74,39 +72,26 @@ func NewMessage(c fiber.Ctx) error {
 			FileURL:   file.URL,
 		})
 	}
-	filesIDs, err := mDB.NewMessageFiles(id, filesToUpload)
+	_, err = mDB.NewMessageFiles(id, filesToUpload)
 	if err != nil {
 		_ = local.DeleteURLs(fileURLs)
 		_ = mDB.DeleteMessage(id)
 		return globalsH.ErrorDB(c, err)
 	}
 
-	filesIDsStr := make([]string, 0, len(filesIDs))
-	for _, fileID := range filesIDs {
-		filesIDsStr = append(filesIDsStr, strconv.Itoa(fileID))
+	// Return the same persisted message over HTTP and WebSocket so the sender
+	// can insert it immediately without reloading the conversation.
+	message, err := mDB.GetIndividualMessage(id)
+	if err != nil {
+		return globalsH.ErrorDB(c, err)
 	}
-	fileTypesStr := make([]string, 0, len(files))
-	for _, file := range files {
-		fileTypesStr = append(fileTypesStr, strconv.Itoa(int(file.Type)))
-	}
-
-	if err := ManageSendingMessage(currentUser, &messages.Message{
-		ID:           id,
-		FromID:       newMessage.FromID,
-		TowardsID:    newMessage.TowardsID,
-		ToChannel:    newMessage.ToChannel,
-		Content:      newMessage.Content,
-		FromUsername: &currentUser.Username,
-		CreatedAt:    time.Now(),
-		FilesURLs:    strings.Join(fileURLs, ", "),
-		FilesIDs:     strings.Join(filesIDsStr, ", "),
-		FilesTypes:   strings.Join(fileTypesStr, ", "),
-	}); err != nil {
+	if err := ManageSendingMessage(currentUser, message); err != nil {
 		return globalsH.ErrorDB(c, err)
 	}
 	return c.JSON(fiber.Map{
-		"message": "done",
-		"id":      id,
+		"message":      "done",
+		"id":           id,
+		"message_data": message,
 	})
 }
 

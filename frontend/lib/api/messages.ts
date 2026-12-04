@@ -67,7 +67,7 @@ export function getTalkedTo(): Promise<WhoTalkedTo[]> {
   return request("/messages/talked-to");
 }
 
-export function sendMessage(body: FormData | Record<string, unknown>): Promise<{ message: string; id: number }> {
+export function sendMessage(body: FormData | Record<string, unknown>): Promise<{ message: string; id: number; message_data?: Message }> {
   return request("/messages/new-message", { method: "POST", body });
 }
 

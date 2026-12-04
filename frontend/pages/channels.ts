@@ -156,9 +156,12 @@ function setupComposer(): void {
           body.append("file", file);
         }
       }
-      await messagesAPI.sendMessage(body);
+      const sent = await messagesAPI.sendMessage(body);
       messaging.clear(target.id);
-      if (activeChannel?.id === target.id) await feed?.reset();
+      if (activeChannel?.id === target.id) {
+        if (sent.message_data) feed?.append(sent.message_data, true);
+        else await feed?.refresh();
+      }
       notice(status, "Message sent.", "success");
     });
   });

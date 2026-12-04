@@ -270,9 +270,7 @@ async function handleEvent(value: unknown): Promise<void> {
   if (event.cipher_key?.id) {
     await updateSecretFromKey(event.cipher_key);
     await loadConversations();
-    if (activeUser) {
-      await feed?.reset();
-    }
+    if (activeUser) feed?.redraw();
   }
   const message = event.incoming_message;
   if (!message?.id) {
@@ -355,10 +353,13 @@ function setupComposer(): void {
           body.append("file", file);
         }
       }
-      await api.sendMessage(body);
+      const sent = await api.sendMessage(body);
       messaging.clear(target.id);
-      if (activeUser?.id === target.id) await feed?.reset();
-      await loadConversations();
+      if (activeUser?.id === target.id) {
+        if (sent.message_data) feed?.append(sent.message_data, true);
+        else await feed?.refresh();
+      }
+      void loadConversations().catch(() => undefined);
       notice(status, "Message sent.", "success");
     });
   });

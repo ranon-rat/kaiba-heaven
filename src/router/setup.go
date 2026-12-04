@@ -53,7 +53,7 @@ func newApp(repos *domain.Repositories) *fiber.App {
 
 	app.Get("/*", frontendFiles(consts.DirStatic))
 	app.Use(limiter.New(limiter.Config{
-		Max:          120, // global por IP
+		Max:          320, // global por IP
 		Expiration:   time.Minute,
 		KeyGenerator: func(c fiber.Ctx) string { return c.IP() },
 		LimitReached: func(c fiber.Ctx) error {

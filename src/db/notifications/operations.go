@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/jmoiron/sqlx"
+
 	"github.com/ranon-rat/kaiba-heaven/src/domain/consts"
 	"github.com/ranon-rat/kaiba-heaven/src/domain/notifications"
 )
@@ -32,7 +34,11 @@ func (n *NotificationsDB) GetNotifications(search *notifications.Search) ([]noti
 		args = append(args, *search.Seen)
 		whereArgs = append(whereArgs, fmt.Sprintf("n.seen =?%d", len(args)))
 	}
-	queryArgs = append(queryArgs, strings.Join(whereArgs, " AND "))
+	if search.AfterID > 0 {
+		args = append(args, search.AfterID)
+		whereArgs = append(whereArgs, fmt.Sprintf("n.id > ?%d", len(args)))
+	}
+	queryArgs = append(queryArgs, strings.Join(whereArgs, " AND "), "ORDER BY n.id ASC")
 
 	queryArgs = append(queryArgs, fmt.Sprintf(" LIMIT %d OFFSET %d",
 		consts.LimitElements,
@@ -92,4 +98,17 @@ func (n *NotificationsDB) GetCountNotSeenNotifications(userID int) (int, error) 
 		return 0, err
 	}
 	return count, nil
+}
+
+// MakeSelectedNotificationsSeen only updates notifications owned by the viewer.
+func (n *NotificationsDB) MakeSelectedNotificationsSeen(userID int, ids []int) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	query, args, err := sqlx.In(`UPDATE notifications SET seen=true WHERE user_id=? AND id IN (?)`, userID, ids)
+	if err != nil {
+		return err
+	}
+	_, err = n.db.Exec(n.db.Rebind(query), args...)
+	return err
 }

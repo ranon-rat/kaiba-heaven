@@ -24,3 +24,7 @@ export function markAllSeen(signal?: AbortSignal): Promise<{ message: string }> 
 export function deleteAllNotifications(signal?: AbortSignal): Promise<{ message: string }> {
   return request("/notifications/delete-all", { method: "DELETE", signal });
 }
+
+export function markNotificationsSeen(ids: number[], signal?: AbortSignal): Promise<{ message: string }> {
+  return request("/notifications/seen", { method: "PUT", body: { ids }, signal });
+}

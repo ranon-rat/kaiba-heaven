@@ -1,17 +1,25 @@
 /* Messaging keeps its own scroll areas so the composer stays within reach. */
+.workspace:has(.message-layout:not([hidden])) {
+  height: 100dvh;
+}
+.workspace:has(.message-layout:not([hidden])) :is(#page, #main-content) {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
 #page:is([data-page="channels"], [data-page="dms"]) {
   padding: 28px 28px 24px;
 }
 .message-layout {
   display: grid;
   grid-template-columns: minmax(220px, 29%) minmax(0, 1fr);
-  height: calc(100dvh - 52px);
-  min-height: 420px;
+  flex: 1;
+  min-height: 0;
   border: 1px solid var(--line);
   background: #121215f5;
   overflow: hidden;
 }
-.has-player .message-layout { height: calc(100dvh - 142px); }
 .message-sidebar { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: #0e0e11; border-right: 1px solid var(--line); }
 .message-sidebar-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 20px 16px; }
 .message-sidebar-heading h2 { font-size: .95rem; }
@@ -41,7 +49,7 @@
 .conversation-preview { color: var(--muted); font-size: .7rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .conversation-time { color: var(--muted); font-size: .58rem; align-self: flex-start; padding-top: 3px; white-space: nowrap; }
 .message-sidebar-note { padding: 14px 16px; border-top: 1px solid var(--line); color: #847d88; font-size: .64rem; }
-.message-panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
+.message-panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: auto; }
 .message-header { display: flex; align-items: center; gap: 12px; flex-shrink: 0; padding: 14px 20px; min-height: 72px; border-bottom: 1px solid var(--line); font-size: .8rem; }
 .message-identity { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1; }
 .message-identity > div:last-child { min-width: 0; }
@@ -88,6 +96,9 @@
 .composer-file > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .composer-file button { background: transparent; color: var(--white); border: 0; min-width: 36px; min-height: 36px; font-size: 1.2rem; }
 .message-status { margin: 0; flex-shrink: 0; padding: 8px 16px; font-size: .7rem; border-width: 1px 0 0; }
+/* Reserve space for the send status while a message is in flight. */
+.message-composer:not([hidden]) + .message-status[hidden] { display: block !important; visibility: hidden; }
+.message-status[hidden]:empty::before { content: "\00a0"; }
 .channel-editor { position: fixed; inset: 0; margin: auto; overflow-y: auto; width: min(480px, calc(100% - 32px)); max-height: calc(100dvh - 32px); padding: 0 24px 24px; background: var(--surface); color: var(--white); border: 1px solid #5a3543; }
 .channel-editor::backdrop { background: #000b; backdrop-filter: blur(4px); }
 .channel-editor .message-sidebar-heading { padding: 20px 0; }
@@ -99,14 +110,9 @@
   .message-header { padding: 12px; }
   .channel-edit { padding: 7px; font-size: .65rem; }
 }
-@media (max-width: 900px) {
-  .message-layout { height: calc(100dvh - 117px); }
-  .has-player .message-layout { height: calc(100dvh - 267px); }
-}
 @media (max-width: 700px) {
   #page:is([data-page="channels"], [data-page="dms"]) { padding: 16px 12px 12px; }
-  .message-layout { display: flex; height: calc(100dvh - 93px); min-height: 300px; }
-  .has-player .message-layout { height: calc(100dvh - 243px); }
+  .message-layout { display: flex; }
   .message-sidebar, .message-panel { width: 100%; }
   .message-sidebar { border-right: 0; }
   .message-layout:not([data-view="chat"]) .message-panel { display: none; }

@@ -697,6 +697,34 @@ try {
   })()`), {fallback:'<',unsafe:false,name:'<img src=x onerror=window.senderXSS=true>'});
   assert.deepEqual(await evaluate(`(async () => {
     const {createMessageFeed}=await import('/js/lib/ui/message-feed.js');
+    const {messageRow}=await import('/js/lib/ui/message-header.js');
+    const root=document.createElement('div');root.className='message-list';
+    root.style.cssText='position:fixed;top:0;left:0;width:260px;height:150px;overflow:auto;z-index:100';document.body.append(root);
+    const make=(id,from_id)=>({id,from_id,from_name:from_id===1?'A':'B',from_username:from_id===1?'a':'b',from_profile_picture:null,created_at:'2026-12-03T12:00:00Z'});
+    const values=Array.from({length:11},(_,index)=>make(index+1,index===8?2:1));
+    const feed=createMessageFeed({root,pageSize:100,load:async()=>[...values],render:item=>messageRow(item,1).row,key:item=>item.id,groupKey:item=>item.from_id,empty:()=>document.createElement('p'),onError:error=>{throw error;}});
+    const visible=()=>[...root.querySelectorAll('.message-row')].filter(row=>getComputedStyle(row.querySelector('.message-avatar-link')).visibility==='visible').map(row=>Number(row.dataset.messageId));
+    await feed.reset();
+    const initial=visible();
+    const retained=root.querySelector('[data-message-id="11"]');
+    feed.append(make(12,1));const appended=visible();
+    const preserved=root.querySelector('[data-message-id="11"]')===retained;
+    feed.append(make(13,2));const switched=visible();
+    feed.remove(13);feed.remove(9);const joined=visible();
+    feed.remove(12);const deletedLast=visible();
+    feed.update(make(8,2));const split=visible();
+    feed.update(make(8,1));values.unshift(make(0,1));await feed.refresh();feed.redraw();
+    const restored=visible();
+    const starts=[...root.querySelectorAll('[data-group-start="true"]')].map(row=>Number(row.dataset.messageId));
+    const last=root.querySelector('[data-message-id="11"]');
+    const avatar=last.querySelector('.message-avatar-link').getBoundingClientRect();
+    const bubble=last.querySelector('.message-bubble').getBoundingClientRect();
+    const aligned=Math.abs(avatar.bottom-bubble.bottom)<2;
+    feed.destroy();root.remove();
+    return {initial,appended,preserved,switched,joined,deletedLast,split,restored,starts,aligned};
+  })()`), {initial:[8,9,11],appended:[8,9,12],preserved:true,switched:[8,9,12,13],joined:[12],deletedLast:[11],split:[7,8,11],restored:[11],starts:[0],aligned:true});
+  assert.deepEqual(await evaluate(`(async () => {
+    const {createMessageFeed}=await import('/js/lib/ui/message-feed.js');
     const root=document.createElement('div');
     root.style.cssText='position:fixed;top:0;left:0;width:200px;height:120px;overflow:auto;z-index:100';
     document.body.append(root);

@@ -52,6 +52,7 @@ function createFeed(channel: Channel): MessageFeed<Message> {
     load: (page) => messagesAPI.getChannelMessages(channel.id, page),
     render: messageNode,
     key: (message) => message.id,
+    groupKey: (message) => message.from_id,
     empty: () => element("p", "empty-state", "No messages yet. Start the conversation."),
     onError: (error) => notice(find<HTMLElement>("#channel-status"), errorMessage(error), "error"),
   });

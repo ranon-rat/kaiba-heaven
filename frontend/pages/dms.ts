@@ -218,6 +218,7 @@ function createFeed(user: User): MessageFeed<Message> {
     load: (page) => api.getDirectMessages(user.id, page),
     render: messageNode,
     key: (message) => message.id,
+    groupKey: (message) => message.from_id,
     empty: () => element("p", "empty-state", "No messages yet. Say hello."),
     onError: (error) => notice(find<HTMLElement>("#dm-status"), errorMessage(error), "error"),
   });

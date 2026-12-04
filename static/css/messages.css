@@ -174,3 +174,8 @@
   .message-row { gap: 8px; }
   .message-avatar-link { flex-basis: 28px; }
 }
+
+/* Keep the avatar lane aligned, but show it only at a sender group's end. */
+.message-row[data-group-end="false"] .message-avatar-link { visibility: hidden; pointer-events: none; }
+.message-row[data-group-end="true"] .message-avatar-link { align-self: flex-end; }
+.message-row[data-group-start="false"] { margin-top: -10px; }

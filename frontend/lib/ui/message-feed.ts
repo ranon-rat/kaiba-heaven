@@ -16,6 +16,7 @@ export interface MessageFeedOptions<T> {
   load: (page: number) => Promise<T[]>;
   render: (item: T) => HTMLElement;
   key: (item: T) => number;
+  groupKey?: (item: T) => number | string;
   empty: () => HTMLElement;
   onError: (error: unknown) => void;
 }
@@ -42,12 +43,26 @@ export function createMessageFeed<T>(options: MessageFeedOptions<T>): MessageFee
   });
   observer.observe(options.root);
 
+  function updateGroups(first: number, last = first): void {
+    if (!options.groupKey) return;
+    for (let index = Math.max(0, first - 1); index <= Math.min(ids.length - 1, last + 1); index += 1) {
+      const record = records.get(ids[index]!)!;
+      const sender = options.groupKey(record.item);
+      const previous = index > 0 ? records.get(ids[index - 1]!) : undefined;
+      const next = index + 1 < ids.length ? records.get(ids[index + 1]!) : undefined;
+      record.node.dataset.groupStart = String(!previous || options.groupKey(previous.item) !== sender);
+      record.node.dataset.groupEnd = String(!next || options.groupKey(next.item) !== sender);
+    }
+  }
+
   function merge(items: T[], forceLatest = false): void {
     if (destroyed) return;
     const stick = forceLatest || followLatest;
     const anchor = ids.map((id) => records.get(id)!.node)
       .find((node) => node.getBoundingClientRect().bottom > options.root.getBoundingClientRect().top);
     const anchorTop = anchor?.getBoundingClientRect().top;
+    let firstAdded = Infinity;
+    let lastAdded = -Infinity;
     for (const original of items) {
       const id = options.key(original);
       if (deleted.has(id) || records.has(id)) continue;
@@ -66,7 +81,10 @@ export function createMessageFeed<T>(options: MessageFeedOptions<T>): MessageFee
       ids.splice(low, 0, id);
       records.set(id, { item, node });
       observer.observe(node);
+      firstAdded = Math.min(firstAdded, id);
+      lastAdded = Math.max(lastAdded, id);
     }
+    if (firstAdded !== Infinity) updateGroups(ids.indexOf(firstAdded), ids.indexOf(lastAdded));
     if (stick) {
       followLatest = true;
       options.root.scrollTop = options.root.scrollHeight;
@@ -138,6 +156,7 @@ export function createMessageFeed<T>(options: MessageFeedOptions<T>): MessageFee
       record.node = node;
       observer.observe(node);
     }
+    updateGroups(0, ids.length - 1);
   }
 
   function update(item: T): void {
@@ -155,6 +174,7 @@ export function createMessageFeed<T>(options: MessageFeedOptions<T>): MessageFee
     record.item = item;
     record.node = node;
     observer.observe(node);
+    updateGroups(ids.indexOf(id));
   }
 
   function remove(id: number): void {
@@ -167,7 +187,9 @@ export function createMessageFeed<T>(options: MessageFeedOptions<T>): MessageFee
     releaseMessageMedia(record.node);
     record.node.remove();
     records.delete(id);
-    ids.splice(ids.indexOf(id), 1);
+    const index = ids.indexOf(id);
+    ids.splice(index, 1);
+    updateGroups(index);
     if (!records.size) options.root.replaceChildren(options.empty());
   }
 

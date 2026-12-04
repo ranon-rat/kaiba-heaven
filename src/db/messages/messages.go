@@ -77,8 +77,9 @@ const BaseMessageSelector = `
 WITH files AS(
 	SELECT 
 		fm.message_id,
-		GROUP_CONCAT(fm.file_url,', ') as file_urls,
-		GROUP_CONCAT(fm.id,', ') as file_ids
+		GROUP_CONCAT(fm.file_url, ', ') as file_urls,
+		GROUP_CONCAT(fm.id, ', ') as file_ids,
+		GROUP_CONCAT(fm.file_type, ', ') as file_types
 	FROM messages_files fm 
 	GROUP BY fm.message_id
 )
@@ -89,11 +90,13 @@ SELECT
 	m.to_channel,
 	m.content,
 	m.created_at,
-	f.file_urls
+	COALESCE(f.file_urls, '') as file_urls,
+	COALESCE(f.file_ids, '') as file_ids,
+	COALESCE(f.file_types, '') as file_types,
 	u.username as from_username
 FROM messages m
 LEFT JOIN users u ON u.id=m.from_id
-LEFT JOIN files f ON fm.message_id=m.id
+LEFT JOIN files f ON f.message_id=m.id
 `
 
 // GetIndividualMessage implements [messages.RepoDB].
@@ -162,11 +165,11 @@ func (m *MessagesDB) GetTalkedTo(fromID int) ([]messages.WhoTalkedTo, error) {
 	)
 	SELECT
 	    r.created_at AS last_message_at,
-	    u.id,
+	    u.id AS user_id,
 	    u.username,
 	    u.name,
-	    u.profile_picture_url,
-	    r.content,
+	    COALESCE(u.profile_picture_url, '') AS profile_picture_url,
+	    COALESCE(r.content, '') AS last_message,
 	    r.from_id,
 	    r.towards_id
 	FROM ranked r

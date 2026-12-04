@@ -67,6 +67,9 @@ func Setup() {
 
 	content := readAndCleanComments()
 	executeSQLStatements(content)
+	if err := ApplyMigrations(DB.DB); err != nil {
+		log.Fatal("Error applying database migrations: ", err)
+	}
 	uRepoDB = usersDB.NewUserDB(DB)
 	passResetRepo = passwordResetDB.NewPasswordResetRepo(DB)
 	createAdminUser()

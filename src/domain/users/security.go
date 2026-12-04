@@ -25,8 +25,8 @@ type GetHashedPasswordResponse struct {
 	HashedPassword string `db:"hashed_password"`
 }
 
-var AllowedUsernameRegexStr = `[\w\.\d_]+`
-var AllowedUsernameRegex = regexp.MustCompile(AllowedUsernameRegexStr)
+var AllowedUsernameRegexStr = `[A-Za-z0-9_.-]+`
+var AllowedUsernameRegex = regexp.MustCompile(`^` + AllowedUsernameRegexStr + `$`)
 
 func AllowedUsername(username string) bool {
 	if username == "everyone" {

@@ -47,7 +47,7 @@ CREATE TABLE IF NOT EXISTS users (
 -- send the public key
 -- when you want to talk to someone a cipher
 CREATE TABLE IF NOT EXISTS dm_cipher_keys(
-    ID int primary key AUTOINCREMENT
+    ID INTEGER PRIMARY KEY AUTOINCREMENT,
     from_id INT NOT NULL, -- the from id
     -- it gets the shared secret with its private key
     towards_id INT NOT NULL, 
@@ -72,7 +72,7 @@ CREATE TABLE IF NOT EXISTS channels(
     created_by INT, 
     name VARCHAR(255) NOT NULL UNIQUE,
     description TEXT NOT NULL,
-    channel_image_url VARCHAR(255),
+    channel_image_url TEXT,
     updated_by int,
     created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -110,7 +110,7 @@ INSERT INTO file_types(name) VALUES ('doc'), ('image'), ('video'), ('audio'), ('
 
 CREATE TABLE IF NOT EXISTS messages_files (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    file_url varchar(255) NOT NULL,
+    file_url TEXT NOT NULL,
     file_type INT NOT NULL,
     message_id INT NOT NULL,
     FOREIGN KEY (message_id) REFERENCES messages(id) ON DELETE CASCADE,

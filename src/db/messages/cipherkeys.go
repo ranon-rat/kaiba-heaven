@@ -28,6 +28,7 @@ func (m *MessagesDB) NewCipherKey(cipherkey *messages.NewCipherKey) (int, error)
 	if err != nil {
 		return 0, err
 	}
+	defer row.Close()
 	if !row.Next() {
 		return 0, errors.New("wtf?")
 	}
@@ -40,12 +41,28 @@ func (m *MessagesDB) NewCipherKey(cipherkey *messages.NewCipherKey) (int, error)
 
 // GetAllCipherKeysByID implements [messages.RepoDB].
 func (m *MessagesDB) GetAllCipherKeysByID(fromID int) ([]messages.CipherKey, error) {
-	query := `SELECT * FROM dm_cipher_keys where from_id=?1 OR towards_id=?1`
+	query := `
+	SELECT
+		id AS id,
+		from_id AS from_id,
+		towards_id AS towards_id,
+		cipher_key AS cipher_key,
+		encrypted_shared_secret AS encrypted_shared_secret
+	FROM dm_cipher_keys
+	WHERE from_id=?1 OR towards_id=?1
+	`
 	out := []messages.CipherKey{}
 	if err := m.db.Select(&out, query, fromID); err != nil {
 		return nil, err
 	}
 	return out, nil
+}
+
+// DeleteCipherKeys implements [messages.RepoDB].
+func (m *MessagesDB) DeleteCipherKeys(userID int) error {
+	query := `DELETE FROM dm_cipher_keys WHERE from_id=?1 OR towards_id=?1`
+	_, err := m.db.Exec(query, userID)
+	return err
 }
 
 // UpdateVariousCipherKeys implements [messages.RepoDB].

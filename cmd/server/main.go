@@ -17,7 +17,6 @@ import (
 	"github.com/ranon-rat/kaiba-heaven/src/domain"
 	"github.com/ranon-rat/kaiba-heaven/src/router"
 	"github.com/ranon-rat/kaiba-heaven/src/services/download"
-	"github.com/ranon-rat/kaiba-heaven/src/services/notifier"
 )
 
 func main() {
@@ -42,7 +41,6 @@ func main() {
 	repos.Notifications = notificationsDB.NewNotificationsDB(db.DB)
 	repos.ChannelsDB = channelsDB.NewChannelDB(db.DB)
 	repos.MessagesDB = messagesDB.NewMessagesDB(db.DB)
-	notifier.Setup(&repos)
 
 	log.Println(router.Setup(&repos))
 }

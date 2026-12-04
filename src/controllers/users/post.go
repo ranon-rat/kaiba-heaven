@@ -261,12 +261,39 @@ func PutKeyInfo(c fiber.Ctx) error {
 	if err := c.Bind().Body(&updateKeyInfo); err != nil {
 		return globalsH.ParsingError(c, err)
 	}
+	if updateKeyInfo.PublicKey == nil || *updateKeyInfo.PublicKey == "" ||
+		updateKeyInfo.EncryptedPrivateKey == nil || *updateKeyInfo.EncryptedPrivateKey == "" {
+		return globalsH.ManageErrors(c, fiber.StatusBadRequest,
+			"public key and encrypted private key are required", nil)
+	}
 	currentUser, _ := globalsH.GetUser(c)
 	// this only works with itself
 	updateKeyInfo.ID = currentUser.ID
+
+	oldKeys, err := uDB.GetKeysInfo(currentUser.ID)
+	if err != nil {
+		return globalsH.ErrorDB(c, err)
+	}
+	// A new keypair invalidates every shared secret that was encrypted for the
+	// old public key. Keep the same keypair on a normal password change and
+	// re-encrypt the shared secrets instead.
+	keyChanged := oldKeys.PublicKey != nil && *oldKeys.PublicKey != "" &&
+		*oldKeys.PublicKey != *updateKeyInfo.PublicKey
+	if keyChanged && mDB != nil {
+		if err := mDB.DeleteCipherKeys(currentUser.ID); err != nil {
+			return globalsH.ErrorDB(c, err)
+		}
+		if err := mDB.DeleteDirectMessages(currentUser.ID); err != nil {
+			return globalsH.ErrorDB(c, err)
+		}
+	}
+
 	if err := uDB.UpdateKeys(&updateKeyInfo); err != nil {
 		return globalsH.ErrorDB(c, err)
 	}
+	// The public key is part of the cached BasicUserInfo, so drop the entry
+	// after a key upload.
+	uCache.Delete(currentUser.ID)
 	return c.JSON(fiber.Map{
 		"message": "done",
 	})

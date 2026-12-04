@@ -18,7 +18,7 @@ type UserCache struct {
 
 // GetByUsername implements [users.UserCache].
 func (u *UserCache) GetByUsername(username string) (*users.BasicUserInfo, error) {
-	user, exist := u.cache.Get(username)
+	user, exist := u.cacheUsernames.Get(username)
 	if exist {
 		return user, nil
 	}
@@ -34,7 +34,11 @@ func (u *UserCache) GetByUsername(username string) (*users.BasicUserInfo, error)
 
 // Delete implements [users.UserCache].
 func (u *UserCache) Delete(id int) {
-	u.cache.Delete(strconv.Itoa(id))
+	key := strconv.Itoa(id)
+	if user, exist := u.cache.Get(key); exist {
+		u.cacheUsernames.Delete(user.Username)
+	}
+	u.cache.Delete(key)
 }
 
 // GetByID implements [users.UserCache].
@@ -58,6 +62,7 @@ func (u *UserCache) GetByID(id int) (*users.BasicUserInfo, error) {
 func (u *UserCache) Set(user *users.BasicUserInfo) {
 	key := strconv.Itoa(user.ID)
 	u.cache.Set(key, user, consts.LastingSession)
+	u.cacheUsernames.Set(user.Username, user, consts.LastingSession)
 }
 
 func NewUserCache(repos *domain.Repositories) users.UserCache {

@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/gofiber/fiber/v3"
@@ -48,7 +49,7 @@ func TestCreateUserUploadsBeforeInsertAndCleansFailures(t *testing.T) {
 					t.Fatal("images must be available when inserting the user")
 				}
 				for _, url := range []*string{user.ProfilePictureURL, user.ProfileBannerURL} {
-					if _, err := os.Stat(filepath.Join(consts.DirRoot, "uploads", filepath.Base(*url))); err != nil {
+					if _, err := os.Stat(filepath.Join(consts.DirRoot, strings.TrimPrefix(*url, "/"))); err != nil {
 						t.Fatalf("image was not saved before insert: %v", err)
 					}
 				}

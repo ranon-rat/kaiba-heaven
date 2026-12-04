@@ -8,6 +8,7 @@ import (
 	"github.com/gofiber/fiber/v3/middleware/limiter"
 	"github.com/gofiber/fiber/v3/middleware/static"
 	catkeysC "github.com/ranon-rat/kaiba-heaven/src/controllers/catkeys"
+	channelsC "github.com/ranon-rat/kaiba-heaven/src/controllers/channels"
 	messagesC "github.com/ranon-rat/kaiba-heaven/src/controllers/messages"
 	musicC "github.com/ranon-rat/kaiba-heaven/src/controllers/music"
 	notificationsC "github.com/ranon-rat/kaiba-heaven/src/controllers/notifications"
@@ -22,6 +23,7 @@ import (
 	"github.com/ranon-rat/kaiba-heaven/src/middlewares"
 	"github.com/ranon-rat/kaiba-heaven/src/services/download"
 	"github.com/ranon-rat/kaiba-heaven/src/services/localfiles"
+	"github.com/ranon-rat/kaiba-heaven/src/services/notifier"
 )
 
 func Setup(repos *domain.Repositories) error {
@@ -34,10 +36,17 @@ func newApp(repos *domain.Repositories) *fiber.App {
 		MaxAge: 3600, // one hour
 		FS:     nil,
 	}
+	uploadsConfig := static.Config{
+		Browse:         false,
+		MaxAge:         0,
+		FS:             nil,
+		ModifyResponse: uploadResponseHeaders,
+	}
 	app := fiber.New(fiber.Config{
 		UnescapePath: true,
 	})
 	middlewares.Setup(repos)
+	notifier.Setup(repos)
 
 	app.Get("/*", frontendFiles(consts.DirStatic))
 	app.Use(limiter.New(limiter.Config{
@@ -56,7 +65,7 @@ func newApp(repos *domain.Repositories) *fiber.App {
 	app.Get(localfiles.UploadsURLRoot+"*", middlewares.SignedUser(),
 		static.New(
 			path.Join(consts.DirRoot, localfiles.UploadsURLRoot),
-			staticConfig))
+			uploadsConfig))
 	passwordResetsC.Setup(app, repos)
 	musicC.Setup(app, repos)
 	catkeysC.Setup(app, repos)
@@ -66,6 +75,7 @@ func newApp(repos *domain.Repositories) *fiber.App {
 	playlistsC.Setup(app, repos)
 	proofC.Setup(app, repos)
 	notificationsC.Setup(app, repos)
+	channelsC.Setup(app, repos)
 	messagesC.Setup(app, repos)
 
 	return app

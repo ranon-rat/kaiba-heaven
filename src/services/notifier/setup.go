@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strings"
 
 	"github.com/ranon-rat/kaiba-heaven/src/domain"
 	"github.com/ranon-rat/kaiba-heaven/src/domain/notifications"
@@ -30,7 +31,7 @@ func NotifyIfMention(doneBy int, content string, sendTo string) error {
 		return err
 	}
 	for _, who := range mentions {
-		if who == "@everyone" {
+		if who == "everyone" {
 			return NotifyEveryone(currentGuy, sendTo)
 		}
 		if who == currentGuy.Username {
@@ -61,6 +62,9 @@ func NotifyEveryone(doneBy *users.BasicUserInfo, sendTo string) error {
 		return err
 	}
 	for _, idToSend := range all {
+		if idToSend == doneBy.ID {
+			continue
+		}
 		if err := nDB.NewNotification(&notifications.NewNotification{
 			Content:    fmt.Sprintf("You have been mentioned by %s", doneBy.Username),
 			UserID:     idToSend,
@@ -73,6 +77,10 @@ func NotifyEveryone(doneBy *users.BasicUserInfo, sendTo string) error {
 	return nil
 }
 func SearchForMentions(content string) []string {
-	out := mentionRegex.FindAllString(content, 10)
+	matches := mentionRegex.FindAllString(content, 10)
+	out := make([]string, 0, len(matches))
+	for _, match := range matches {
+		out = append(out, strings.TrimPrefix(match, "@"))
+	}
 	return out
 }

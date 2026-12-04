@@ -6,7 +6,7 @@ const (
 	_ FileType = iota
 	Doc
 	Image
-	video
+	Video
 	Audio
 	Text
 )

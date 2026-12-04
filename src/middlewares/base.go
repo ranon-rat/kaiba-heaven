@@ -12,8 +12,22 @@ import (
 )
 
 func SignedUser() fiber.Handler {
+	return signedUser(false)
+}
+
+// SignedUserWS is the same check as SignedUser, but it also accepts the token
+// in the query string because browsers cannot set an Authorization header on
+// a WebSocket handshake.
+func SignedUserWS() fiber.Handler {
+	return signedUser(true)
+}
+
+func signedUser(allowQueryToken bool) fiber.Handler {
 	return func(ctx fiber.Ctx) error {
 		token := authorizationToken(ctx.Get("Authorization"))
+		if token == "" && allowQueryToken {
+			token = strings.TrimSpace(ctx.Query("token"))
+		}
 		if token == "" {
 			return ctx.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
 				"message": "authentication required",

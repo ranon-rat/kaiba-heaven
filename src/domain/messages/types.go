@@ -17,14 +17,20 @@ type NewMessageFile struct {
 	FileURL   string             `db:"file_url"`
 }
 
+type MessageFile struct {
+	ID        int                `json:"id" db:"id"`
+	MessageID int                `json:"message_id" db:"message_id"`
+	FileType  filetypes.FileType `json:"file_type" db:"file_type"`
+	FileURL   string             `json:"file_url" db:"file_url"`
+}
+
 // after I upload i will be doing all of this
 type NewMessage struct {
 	MessageUploads
-	FromID       int       `json:"from_id" form:"from_id" db:"from_id"`
-	TowardsID    *int      `json:"towards_id" form:"from_id" db:"towards_id"`
-	ToChannel    *int      `json:"to_channel" form:"to_channel" db:"to_channel"`
-	Content      *string   `json:"content" form:"content" db:"content" validate:"max=10000"`
-	NewCipherKey CipherKey `json:"cipher_key" db:"-"`
+	FromID    int     `json:"from_id" form:"from_id" db:"from_id"`
+	TowardsID *int    `json:"towards_id" form:"towards_id" db:"towards_id" validate:"omitempty,gt=0"`
+	ToChannel *int    `json:"to_channel" form:"to_channel" db:"to_channel" validate:"omitempty,gt=0"`
+	Content   *string `json:"content" form:"content" db:"content" validate:"omitempty,max=10000"`
 }
 
 // obviously when updating i will not be managing the uploads
@@ -37,9 +43,10 @@ type UpdateMessage struct {
 type Message struct {
 	UpdateMessage
 	FromUsername *string   `json:"from_username" db:"from_username"`
-	CreatedAt    time.Time `json:"created_at" db:"file_url"`
+	CreatedAt    time.Time `json:"created_at" db:"created_at"`
 	FilesURLs    string    `json:"files_urls" db:"file_urls"`
 	FilesIDs     string    `json:"files_ids" db:"file_ids"`
+	FilesTypes   string    `json:"files_types" db:"file_types"`
 }
 
 // when you want to start a new conversation with someone

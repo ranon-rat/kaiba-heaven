@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 
 	_ "github.com/mattn/go-sqlite3"
-	dbFile "github.com/ranon-rat/kaiba-heaven/db"
+	dbPkg "github.com/ranon-rat/kaiba-heaven/src/db"
 	"github.com/ranon-rat/kaiba-heaven/src/domain/consts"
 )
 
@@ -29,7 +29,7 @@ func main() {
 	}
 	defer db.Close()
 
-	if _, err := db.Exec(dbFile.MigrationSQL); err != nil {
+	if err := dbPkg.ApplyMigrations(db); err != nil {
 		log.Fatal("Error running migrations: ", err)
 	}
 

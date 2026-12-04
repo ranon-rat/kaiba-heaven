@@ -2,7 +2,6 @@ package messagesC
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/gofiber/contrib/v3/websocket"
 	"github.com/ranon-rat/kaiba-heaven/src/domain/messages"
@@ -11,15 +10,22 @@ import (
 )
 
 func DirectMessages(conn *websocket.Conn) {
-	user, _ := globalsH.GetUserWebsocket(conn)
+	user, ok := globalsH.GetUserWebsocket(conn)
+	if !ok || user == nil {
+		_ = conn.Close()
+		return
+	}
 
 	stream, exists := dmsStream.Get(user.ID)
 	if !exists {
 		stream = safe.NewStream[messages.DirectMessageEvent]()
 		dmsStream.Set(user.ID, stream)
-		dmsCounter.Set(user.ID, safe.NewCounter())
 	}
-	counter, _ := dmsCounter.Get(user.ID)
+	counter, exists := dmsCounter.Get(user.ID)
+	if !exists {
+		counter = safe.NewCounter()
+		dmsCounter.Set(user.ID, counter)
+	}
 	counter.Add()
 	messagesChan, close := stream.Subscribe()
 	ctx, cancel := context.WithCancel(context.TODO())
@@ -37,7 +43,6 @@ func DirectMessages(conn *websocket.Conn) {
 	go SendMessages(ctx, cancel, messagesChan, close, conn)
 
 	for {
-
 		if _, _, err := conn.ReadMessage(); err != nil {
 			cancel()
 			return
@@ -46,8 +51,10 @@ func DirectMessages(conn *websocket.Conn) {
 }
 
 func ChannelsMessage(conn *websocket.Conn) {
-	user, _ := globalsH.GetUserWebsocket(conn)
-	fmt.Println(user)
+	if _, ok := globalsH.GetUserWebsocket(conn); !ok {
+		_ = conn.Close()
+		return
+	}
 	messageChannel, close := channelsStream.Subscribe()
 	ctx, cancel := context.WithCancel(context.TODO())
 	defer close()
@@ -62,7 +69,6 @@ func ChannelsMessage(conn *websocket.Conn) {
 			return
 		}
 	}
-
 }
 
 func SendMessages[T any](ctx context.Context, cancel context.CancelFunc, messageChan <-chan T, close func(), conn *websocket.Conn) {

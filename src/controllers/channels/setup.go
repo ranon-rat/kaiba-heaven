@@ -20,8 +20,8 @@ func Setup(app *fiber.App, repos *domain.Repositories) {
 	g := app.Group("/channels")
 	g.Use(middlewares.SignedUser())
 
-	g.Post("/new", middlewares.Roles(roles.RoleSuperAdmin))
-	g.Put("/update", middlewares.Roles(roles.RoleSuperAdmin))
+	g.Post("/new", middlewares.Roles(roles.RoleSuperAdmin), NewChannel)
+	g.Put("/update", middlewares.Roles(roles.RoleSuperAdmin), UpdateChannel)
 	g.Get("/get-all", GetAllChannels)
 	g.Get("/full-info", GetFullInfo)
 }

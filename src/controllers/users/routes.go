@@ -34,6 +34,16 @@ func GetUser(c fiber.Ctx) error {
 	return c.JSON(userInfo)
 }
 
+// [GET] /users/key-info
+func GetKeyInfo(c fiber.Ctx) error {
+	currentUser, _ := globalsH.GetUser(c)
+	info, err := uDB.GetKeysInfo(currentUser.ID)
+	if err != nil {
+		return globalsH.ErrorDB(c, err)
+	}
+	return c.JSON(info)
+}
+
 // [GET] /users/search
 func GetSearchUsers(c fiber.Ctx) error {
 	var searchQueries users.SearchUser

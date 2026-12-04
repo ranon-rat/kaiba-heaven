@@ -8,16 +8,16 @@ import (
 
 const BasicSelectFullChannel = `
 SELECT 
-	c.id,
-	c.channel_image_url,
-	c.name,
-	c.description,
-	c.updated_by,
-	c.created_by,
-	c.updated_at,
-	c.created_at,
-	cby.username as created_by_username,
-	uby.username as updated_by_username
+	c.id AS id,
+	c.channel_image_url AS channel_image_url,
+	c.name AS name,
+	c.description AS description,
+	COALESCE(c.updated_by, 0) AS updated_by,
+	COALESCE(c.created_by, 0) AS created_by,
+	c.updated_at AS updated_at,
+	c.created_at AS created_at,
+	COALESCE(cby.username, '') AS created_by_username,
+	COALESCE(uby.username, '') AS updated_by_username
 FROM channels c
 LEFT JOIN users cby ON cby.id=c.created_by
 LEFT JOIN users uby ON uby.id=c.updated_by
@@ -25,15 +25,15 @@ LEFT JOIN users uby ON uby.id=c.updated_by
 `
 const BasicSelectBasicChannel = `
 SELECT 
-	c.id,
-	c.name
+	c.id AS id,
+	c.name AS name
 FROM channels c
 `
 
 // GetAllChannels implements [channels.RepoDB].
 func (c *ChannelsDB) GetAllChannels() ([]channels.BasicChannelInfo, error) {
 	query := BasicSelectBasicChannel
-	var out []channels.BasicChannelInfo
+	out := []channels.BasicChannelInfo{}
 	if err := c.db.Select(&out, query); err != nil {
 		return nil, err
 	}

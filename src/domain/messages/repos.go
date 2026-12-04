@@ -26,6 +26,8 @@ type RepoDB interface {
 	NewCipherKey(*NewCipherKey) (int, error)
 	GetAllCipherKeysByID(fromID int) ([]CipherKey, error)
 	UpdateVariousCipherKeys(fromID int, cipherkeys []UpdateCipherKey) error
+	DeleteCipherKeys(userID int) error
 	//
 	GetTalkedTo(fromID int) ([]WhoTalkedTo, error)
+	GetMessageFile(byID int, id int) (*MessageFile, error)
 }

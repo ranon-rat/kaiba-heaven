@@ -110,10 +110,11 @@ func (u *UserDB) GetKeysInfo(id int) (*users.KeyInfo, error) {
 // UpdateKeys implements [users.RepoDB].
 func (u *UserDB) UpdateKeys(update *users.KeyInfo) error {
 	query := `
-	UPDATE FROM users 
+	UPDATE users
 	SET
 		public_key=:public_key,
-		encrypted_private_key=:encrypted_private_key
+		encrypted_private_key=:encrypted_private_key,
+		updated_at=CURRENT_TIMESTAMP
 	WHERE 
 		id=:id
 	`

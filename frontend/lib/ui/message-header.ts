@@ -13,10 +13,26 @@ export function messageHeader(message: Message): HTMLElement {
   if (message.from_username) {
     identity.append(element("span", "message-author-handle", `@${message.from_username}`));
   }
-  author.append(image(message.from_profile_picture ?? null, name, "avatar message-avatar"), identity);
+  author.append(identity);
   const date = new Date(message.created_at);
   const time = element("time", "", date.toLocaleString());
   time.dateTime = message.created_at;
   meta.append(author, time);
   return meta;
+}
+
+/** The avatar belongs to the row, outside the message surface. */
+export function messageRow(message: Message, viewerID: number): { row: HTMLElement; bubble: HTMLElement } {
+  const own = message.from_id === viewerID;
+  const row = element("article", "message-row");
+  row.dataset.own = String(own);
+  const name = message.from_name?.trim() || message.from_username || "Member";
+  const avatar = link("", `/users/profile.html?id=${message.from_id}`, "message-avatar-link");
+  avatar.setAttribute("aria-label", `View ${name}'s profile`);
+  avatar.append(image(message.from_profile_picture ?? null, name, "avatar message-avatar"));
+  const bubble = element("div", "message-bubble");
+  bubble.dataset.own = String(own);
+  bubble.append(messageHeader(message));
+  row.append(avatar, bubble);
+  return { row, bubble };
 }

@@ -3,6 +3,7 @@ import type { Message } from "../api/messages.js";
 import { button, element, errorMessage, formValue, notice, submit } from "../dom.js";
 
 interface MessageActionsOptions {
+  canEdit?: boolean;
   read(): Promise<string>;
   encode(content: string): Promise<string>;
   changed(message: Message): void;
@@ -46,7 +47,7 @@ export function messageActions(message: Message, options: MessageActionsOptions)
     textarea.readOnly = value;
   }
   const edit = button("Edit", () => {
-    if (busy) return;
+    if (busy || options.canEdit === false) return;
     setBusy(true);
     status.hidden = true;
     void options.read().then((content) => {
@@ -68,13 +69,14 @@ export function messageActions(message: Message, options: MessageActionsOptions)
     }).catch((error: unknown) => notice(status, errorMessage(error), "error"))
       .finally(() => setBusy(false));
   }, "text-button danger message-delete-button");
-  toolbar.append(edit, remove);
+  if (options.canEdit !== false) toolbar.append(edit);
+  toolbar.append(remove);
   form.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && !busy) { event.preventDefault(); cancel.click(); }
   });
   form.addEventListener("submit", (event) => {
     event.preventDefault();
-    if (busy) return;
+    if (busy || options.canEdit === false) return;
     void submit(form, status, async () => {
       const content = formValue(form, "content");
       if (!content && !message.files_ids) throw new Error("Write a message or keep at least one attachment.");
@@ -86,11 +88,13 @@ export function messageActions(message: Message, options: MessageActionsOptions)
       } finally { setBusy(false); }
     });
   });
-  root.append(toolbar, form, status);
+  root.append(toolbar);
+  if (options.canEdit !== false) root.append(form);
+  root.append(status);
   return {
     root,
     async removeFile(id, name) {
-      if (busy || !confirm(`Remove ${name}?`)) return;
+      if (busy || options.canEdit === false || !confirm(`Remove ${name}?`)) return;
       setBusy(true);
       status.hidden = true;
       try {

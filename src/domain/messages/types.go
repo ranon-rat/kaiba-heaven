@@ -73,6 +73,7 @@ type UpdateCipherKey struct {
 }
 
 type WhoTalkedTo struct {
+	LastMessageID  int       `json:"last_message_id" db:"last_message_id"`
 	UserID         int       `json:"user_id" db:"user_id"`
 	Username       string    `json:"username" db:"username"`
 	Name           string    `json:"name" db:"name"`

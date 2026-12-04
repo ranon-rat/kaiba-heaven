@@ -7,7 +7,7 @@ import type { User } from "../lib/api/types.js";
 import { element, errorMessage, find, formValue, notice, submit } from "../lib/dom.js";
 import { image } from "../lib/media.js";
 import { markdown } from "../lib/markdown.js";
-import { messageHeader } from "../lib/ui/message-header.js";
+import { messageRow } from "../lib/ui/message-header.js";
 import { messageActions } from "../lib/ui/message-actions.js";
 import { attachments } from "../lib/ui/attachments.js";
 import { createMessageFeed, type MessageFeed } from "../lib/ui/message-feed.js";
@@ -23,15 +23,13 @@ let feed: MessageFeed<Message> | null = null;
 let closeSocket: (() => void) | null = null;
 
 function messageNode(message: Message): HTMLElement {
-  const article = element("article", "message-bubble");
-  if (message.from_id === viewer.id) {
-    article.dataset.own = "true";
-  }
-  const meta = messageHeader(message);
+  const { row, bubble: article } = messageRow(message, viewer.id);
   const text = element("div", "message-text markdown");
   text.append(markdown(message.content ?? ""));
-  article.append(meta, text);
-  const actions = message.from_id === viewer.id ? messageActions(message, {
+  article.append(text);
+  const own = message.from_id === viewer.id;
+  const actions = own || viewer.role_id === Role.Superadmin ? messageActions(message, {
+    canEdit: own,
     read: async () => message.content ?? "",
     encode: async (content: string) => content,
     changed: (updated) => {
@@ -41,10 +39,10 @@ function messageNode(message: Message): HTMLElement {
     removed: (id) => feed?.remove(id),
   }) : null;
   if (message.files_urls) {
-    article.append(attachments(message.files_urls, message.files_types, actions ? { ids: message.files_ids, remove: actions.removeFile } : undefined));
+    article.append(attachments(message.files_urls, message.files_types, actions && own ? { ids: message.files_ids, remove: actions.removeFile } : undefined));
   }
   if (actions) article.append(actions.root);
-  return article;
+  return row;
 }
 
 function createFeed(channel: Channel): MessageFeed<Message> {

@@ -121,6 +121,9 @@ func TestMessageActionsAndChannelDeletion(t *testing.T) {
 	request(1, "DELETE", "/messages/delete-message?id=1", "", 200)
 	assertFile("whole.png", false)
 	request(3, "DELETE", "/messages/delete-message?id=3", "", 200)
+	db.MustExec(`INSERT INTO messages(id,from_id,to_channel,content) VALUES (8,3,1,'admin message'),(9,4,1,'superadmin message')`)
+	request(4, "DELETE", "/messages/delete-message?id=8", "", 200)
+	request(4, "DELETE", "/messages/delete-message?id=9", "", 200)
 	request(1, "DELETE", "/messages/delete-message?id=2", "", 200)
 	for _, actor := range []int{1, 2, 3} {
 		request(actor, "DELETE", "/channels/delete?id=1", "", 403)

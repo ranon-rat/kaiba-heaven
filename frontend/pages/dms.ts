@@ -22,7 +22,7 @@ import {
 import { dateLabel, element, errorMessage, find, formValue, notice, submit } from "../lib/dom.js";
 import { image } from "../lib/media.js";
 import { markdown } from "../lib/markdown.js";
-import { messageHeader } from "../lib/ui/message-header.js";
+import { messageRow } from "../lib/ui/message-header.js";
 import { messageActions } from "../lib/ui/message-actions.js";
 import { attachments } from "../lib/ui/attachments.js";
 import { createMessageFeed, type MessageFeed } from "../lib/ui/message-feed.js";
@@ -32,6 +32,7 @@ import { connectMessages } from "../lib/ws.js";
 const outgoing = new Map<number, string>();
 const incoming = new Map<number, string>();
 const users = new Map<number, User>();
+const conversations = new Map<number, WhoTalkedTo>();
 
 let viewer: User;
 let messaging: ReturnType<typeof setupMessaging>;
@@ -174,13 +175,9 @@ async function decryptPreview(item: WhoTalkedTo): Promise<string> {
 }
 
 function messageNode(message: Message): HTMLElement {
-  const article = element("article", "message-bubble");
-  if (message.from_id === viewer.id) {
-    article.dataset.own = "true";
-  }
-  const meta = messageHeader(message);
+  const { row, bubble: article } = messageRow(message, viewer.id);
   const text = element("div", "message-text markdown", "Decrypting…");
-  article.append(meta, text);
+  article.append(text);
   const actions = message.from_id === viewer.id ? messageActions(message, {
     read: async () => {
       if (!message.content) return "";
@@ -193,10 +190,14 @@ function messageNode(message: Message): HTMLElement {
       return encryptMessage(content, await ensureOutgoingSecret(message.towards_id));
     },
     changed: (updated) => {
+      updateConversation(updated);
       if (updated.event === "deleted") feed?.remove(updated.id);
       else feed?.update(updated);
     },
-    removed: (id) => feed?.remove(id),
+    removed: (id) => {
+      feed?.remove(id);
+      updateConversation({ ...message, event: "deleted" });
+    },
   }) : null;
   if (message.files_urls) {
     article.append(attachments(message.files_urls, message.files_types, actions ? { ids: message.files_ids, remove: actions.removeFile } : undefined));
@@ -207,7 +208,7 @@ function messageNode(message: Message): HTMLElement {
       text.replaceChildren(markdown(content));
     }
   });
-  return article;
+  return row;
 }
 
 function createFeed(user: User): MessageFeed<Message> {
@@ -268,14 +269,72 @@ function conversationRow(item: WhoTalkedTo): HTMLElement {
   return row;
 }
 
+function renderConversation(item: WhoTalkedTo): void {
+  const root = document.querySelector<HTMLElement>("#dm-conversations");
+  if (!root) return;
+  root.querySelector(".empty-state")?.remove();
+  root.querySelector(`[data-dm-user="${item.user_id}"]`)?.remove();
+  const rows = [...root.querySelectorAll<HTMLElement>("[data-dm-user]")];
+  const before = rows.find((row) => {
+    const other = conversations.get(Number(row.dataset.dmUser));
+    return other && (Date.parse(item.last_message_at) > Date.parse(other.last_message_at) ||
+      (item.last_message_at === other.last_message_at && item.last_message_id > other.last_message_id));
+  });
+  root.insertBefore(conversationRow(item), before ?? null);
+}
+
 async function loadConversations(): Promise<void> {
   const items = await api.getTalkedTo();
   const root = find<HTMLElement>("#dm-conversations");
-  if (!items.length) {
-    root.replaceChildren(element("p", "empty-state", "No conversations yet. Search for a member to start one."));
+  conversations.clear();
+  root.replaceChildren();
+  for (const item of items) {
+    conversations.set(item.user_id, item);
+    renderConversation(item);
+  }
+  if (!items.length) root.append(element("p", "empty-state", "No conversations yet. Search for a member to start one."));
+}
+
+function updateConversation(message: Message, peer?: User): void {
+  if (message.to_channel !== null || !document.querySelector("#dm-conversations")) return;
+  const peerID = message.from_id === viewer.id ? message.towards_id : message.from_id;
+  if (!peerID || (message.from_id !== viewer.id && message.towards_id !== viewer.id)) return;
+  const previous = conversations.get(peerID);
+  if (message.event === "deleted") {
+    if (previous?.last_message_id !== message.id) return;
+    // Only deleting the last preview requires data we don't already have.
+    // Read that conversation, never reload the entire inbox.
+    void api.getDirectMessages(peerID, 1).then((items) => {
+      if (conversations.get(peerID) !== previous || !document.querySelector("#dm-conversations")) return;
+      if (items.length) {
+        conversations.set(peerID, { ...previous, last_message_id: 0, last_message: "" });
+        updateConversation(items[0]!, peer);
+      } else {
+        conversations.delete(peerID);
+        const root = find<HTMLElement>("#dm-conversations");
+        root.querySelector(`[data-dm-user="${peerID}"]`)?.remove();
+        if (!conversations.size) root.replaceChildren(element("p", "empty-state", "No conversations yet. Search for a member to start one."));
+      }
+    }).catch(() => undefined);
     return;
   }
-  root.replaceChildren(...items.map(conversationRow));
+  if (previous && message.id < (previous.last_message_id ?? 0)) return;
+  if (previous && message.id === previous.last_message_id && (message.content ?? "") === previous.last_message) return;
+  const known = peer ?? users.get(peerID) ?? (activeUser?.id === peerID ? activeUser : undefined);
+  const incoming = message.from_id === peerID;
+  const item: WhoTalkedTo = {
+    user_id: peerID,
+    name: known?.name ?? previous?.name ?? (incoming ? message.from_name : null) ?? "Member",
+    username: known?.username ?? previous?.username ?? (incoming ? message.from_username : null) ?? "member",
+    profile_picture_url: known?.profile_picture_url ?? previous?.profile_picture_url ?? (incoming ? message.from_profile_picture : null) ?? "",
+    last_message_id: message.id,
+    last_message: message.content ?? "",
+    last_message_at: message.created_at,
+    from_id: message.from_id,
+    towards_id: message.towards_id!,
+  };
+  conversations.set(peerID, item);
+  renderConversation(item);
 }
 
 async function handleEvent(value: unknown): Promise<void> {
@@ -285,7 +344,7 @@ async function handleEvent(value: unknown): Promise<void> {
   const event = value as DirectMessageEvent;
   if (event.cipher_key?.id) {
     await updateSecretFromKey(event.cipher_key);
-    await loadConversations();
+    for (const item of conversations.values()) renderConversation(item);
     if (activeUser) feed?.redraw();
   }
   const message = event.incoming_message;
@@ -301,7 +360,7 @@ async function handleEvent(value: unknown): Promise<void> {
     else if (message.event === "updated") feed?.update(message);
     else feed?.append(message);
   }
-  void loadConversations();
+  updateConversation(message);
 }
 
 function connectSocket(): void {
@@ -377,7 +436,7 @@ function setupComposer(): void {
         if (sent.message_data) feed?.append(sent.message_data, true);
         else await feed?.refresh();
       }
-      void loadConversations().catch(() => undefined);
+      if (sent.message_data) updateConversation(sent.message_data, target);
       notice(status, "Message sent.", "success");
     });
   });
@@ -414,6 +473,7 @@ export async function mountDMs(currentViewer: User): Promise<void> {
   outgoing.clear();
   incoming.clear();
   users.clear();
+  conversations.clear();
   const unlockPanel = find<HTMLElement>("#dm-unlock");
   const workspace = find<HTMLElement>("#dm-workspace");
   const keys = getUnlocked() ?? await loadUnlocked();

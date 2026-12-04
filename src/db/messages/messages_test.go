@@ -98,7 +98,7 @@ func TestMessagesQueriesAndCipherKeys(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(talkedTo) != 1 || talkedTo[0].UserID != 2 || talkedTo[0].LastMessage != "hello bob" {
+	if len(talkedTo) != 1 || talkedTo[0].UserID != 2 || talkedTo[0].LastMessage != "hello bob" || talkedTo[0].LastMessageID != dmID {
 		t.Fatalf("unexpected conversations: %+v", talkedTo)
 	}
 

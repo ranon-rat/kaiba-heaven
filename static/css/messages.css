@@ -59,7 +59,7 @@
 .message-welcome h2 { color: var(--white); font-size: 1.15rem; margin-bottom: 8px; }
 .message-welcome p { font-size: .8rem; }
 .message-list > .empty-state { margin: auto; text-align: center; border: 0; }
-.message-bubble { max-width: 84%; padding: 12px 14px; border: 1px solid var(--line); border-radius: 2px 12px 12px; background: #1a181e; align-self: flex-start; flex-shrink: 0; min-width: 0; }
+.message-bubble { max-width: min(84%, calc(100% - 42px)); padding: 12px 14px; border: 1px solid var(--line); border-radius: 2px 12px 12px; background: #1a181e; align-self: flex-start; flex-shrink: 0; min-width: 0; }
 .message-bubble[data-own="true"] { align-self: flex-end; border-color: #54303d; background: #291a23; border-radius: 12px 2px 12px 12px; }
 .message-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; color: var(--muted); font-size: .6rem; margin-bottom: 6px; }
 .message-meta strong { color: #d0b4c4; overflow-wrap: anywhere; }
@@ -118,7 +118,7 @@
   .message-identity .avatar { width: 32px; height: 32px; }
   .channel-edit { font-size: .62rem; padding: 7px; white-space: normal; }
   .message-list { padding: 16px 12px; }
-  .message-bubble { max-width: 92%; }
+  .message-bubble { max-width: calc(100% - 36px); }
   .message-composer { padding: 10px; }
   .message-input textarea { font-size: 16px; }
   .composer-bar { gap: 4px; padding: 4px; }
@@ -155,11 +155,22 @@
 
 .message-author { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
 .message-author:hover .message-author-name { text-decoration: underline; text-underline-offset: 3px; }
-.message-author .message-avatar { width: 32px; height: 32px; min-width: 32px; border-radius: 50%; flex-shrink: 0; }
+.message-avatar-link .message-avatar { width: 32px; height: 32px; min-width: 32px; border-radius: 50%; flex-shrink: 0; }
 .message-author-info { display: flex; flex-direction: column; min-width: 0; line-height: 1.4; }
 .message-author-name { font-size: .72rem; }
 .message-author-handle { color: var(--muted); font-size: .6rem; overflow-wrap: anywhere; }
 .message-meta time { margin-left: auto; }
 @media (max-width: 700px) {
-  .message-author .message-avatar { width: 28px; height: 28px; min-width: 28px; }
+  .message-avatar-link .message-avatar { width: 28px; height: 28px; min-width: 28px; }
+}
+
+.message-row { display: flex; align-items: flex-start; gap: 10px; width: 100%; min-width: 0; flex-shrink: 0; }
+.message-row[data-own="true"] { flex-direction: row-reverse; }
+.message-avatar-link { display: block; flex: 0 0 32px; border-radius: 50%; }
+.message-row[data-own="true"] .message-meta { flex-direction: row-reverse; }
+.message-row[data-own="true"] .message-author-info { text-align: right; }
+.message-row[data-own="true"] .message-meta time { margin-left: 0; margin-right: auto; }
+@media (max-width: 700px) {
+  .message-row { gap: 8px; }
+  .message-avatar-link { flex-basis: 28px; }
 }

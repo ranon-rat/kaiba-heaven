@@ -25,6 +25,7 @@ export interface Message {
 }
 
 export interface WhoTalkedTo {
+  last_message_id: number;
   user_id: number;
   username: string;
   name: string;

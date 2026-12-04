@@ -87,27 +87,24 @@ export async function request<T>(path: string, options: Options = {}): Promise<T
   return result as T;
 }
 
+// Fetch the bytes once; callers can retain the Blob without sharing revocable URLs.
+export async function mediaBlob(path: string, signal?: AbortSignal): Promise<Blob> {
+  const url = new URL(path, location.origin);
+  if (!["http:", "https:"].includes(url.protocol)) throw new Error("Unsupported media URL.");
+  const headers = new Headers();
+  if (url.origin === location.origin && (url.pathname.startsWith("/uploads/") || url.pathname.startsWith("/music/"))) {
+    const token = getToken();
+    if (token) headers.set("Authorization", `Bearer ${token}`);
+  }
+  const response = await fetch(url, { headers, signal, cache: "no-store" });
+  if (!response.ok) throw new Error("This media file could not be loaded.");
+  return response.blob();
+}
+
 // Protected files need the same Authorization header as JSON requests.
 export async function mediaURL(path: string, signal?: AbortSignal): Promise<string> {
   const url = new URL(path, location.origin);
-  if (!['http:', 'https:'].includes(url.protocol)) {
-    throw new Error("Unsupported media URL.");
-  }
-  if (url.origin !== location.origin) {
-    return url.href;
-  }
-  const headers = new Headers();
-  if (url.pathname.startsWith("/uploads/") || url.pathname.startsWith("/music/")) {
-    const token = getToken();
-    if (token) {
-      headers.set("Authorization", `Bearer ${token}`);
-    }
-  } else {
-    return url.href;
-  }
-  const response = await fetch(url, { headers, signal });
-  if (!response.ok) {
-    throw new Error("This media file could not be loaded.");
-  }
-  return URL.createObjectURL(await response.blob());
+  if (!["http:", "https:"].includes(url.protocol)) throw new Error("Unsupported media URL.");
+  if (url.origin !== location.origin || (!url.pathname.startsWith("/uploads/") && !url.pathname.startsWith("/music/"))) return url.href;
+  return URL.createObjectURL(await mediaBlob(path, signal));
 }

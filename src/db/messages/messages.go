@@ -166,6 +166,7 @@ func (m *MessagesDB) GetTalkedTo(fromID int) ([]messages.WhoTalkedTo, error) {
 	      AND m.to_channel IS NULL
 	)
 	SELECT
+	    r.id AS last_message_id,
 	    r.created_at AS last_message_at,
 	    u.id AS user_id,
 	    u.username,

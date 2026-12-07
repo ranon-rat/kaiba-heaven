@@ -48,6 +48,11 @@
 </form>
 <form id="password-form" class="panel stack-form editor-form" hidden>
   <h2>Change password</h2>
+  <p id="password-keys-note" class="muted small"></p>
+  <label id="current-password-field" hidden>
+    <span class="field-label">Current password</span>
+    <input name="current_password" type="password" autocomplete="current-password" maxlength="72">
+  </label>
   <div class="form-grid">
     <label>
       <span class="field-label">New password</span>
@@ -72,6 +77,14 @@
   </div>
   <p id="dm-password-status" class="notice" role="status" hidden></p>
   <button class="button button-secondary" type="submit">Change message password</button>
+</form>
+<form id="account-keys-form" class="panel stack-form editor-form" hidden>
+  <h2>Update encryption keys</h2>
+  <p class="muted small">Creates new X25519 + ML-KEM-768 keys. <strong>All your direct messages will be deleted.</strong> After this, set a new message password in DMs.</p>
+  <p id="account-keys-type" class="muted small"></p>
+  <label><span class="field-label">Account password</span><input name="password" type="password" autocomplete="current-password" required></label>
+  <p id="account-keys-status" class="notice" role="status" hidden></p>
+  <button class="button button-secondary" type="submit">Update keys</button>
 </form>
 {{end}}
 {{template "layout" .}}

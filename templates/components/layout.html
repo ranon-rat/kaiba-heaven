@@ -16,6 +16,9 @@
     <link rel="stylesheet" href="/vendor/highlightjs/styles/github-dark.min.css">
     <link rel="stylesheet" href="/css/app.css">
     {{block "head" .}}{{end}}
+    <script type="importmap">
+      {"imports":{"@noble/post-quantum/":"/vendor/noble/post-quantum/","@noble/hashes/":"/vendor/noble/hashes/","@noble/curves/":"/vendor/noble/curves/"}}
+    </script>
     <script type="module" src="/js/app.js">
     </script>
   </head>

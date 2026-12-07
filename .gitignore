@@ -15,3 +15,5 @@ static/examples/components.html
 *.db
 *.mjs
 /vulnerabilities
+/static/vendor/noble
+/node_modules

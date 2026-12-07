@@ -240,11 +240,44 @@ func TestRoutesAndSQLite(t *testing.T) {
 		t.Fatal(err)
 	}
 	request("GET", "/password-resets/validate?id=1", "", token, 500)
+	keysOf := func(id int) (publicKey, backup *string) {
+		t.Helper()
+		if err := db.QueryRow("SELECT public_key, encrypted_private_key FROM users WHERE id=?", id).Scan(&publicKey, &backup); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	setKeys := func(id int) {
+		t.Helper()
+		if _, err := db.Exec("UPDATE users SET public_key='pk', encrypted_private_key='old-backup' WHERE id=?", id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// An approved reset request removes the member's keypair.
+	setKeys(2)
 	request("POST", "/public/password-reset", `{"username":"normaluser","new_password":"replacement"}`, "", 200)
 	request("GET", "/password-resets/validate?id=1", "", token, 200)
+	if pk, backup := keysOf(2); pk != nil || backup != nil {
+		t.Fatalf("reset kept keys: %v %v", pk, backup)
+	}
 	request("GET", "/users/me", "", normalToken, 401)
-	loginAs("normaluser", "replacement")
-	request("PUT", "/users/password-change", `{"user_id":1,"new_password":"new-password"}`, token, 200)
+	normalToken = loginAs("normaluser", "replacement")
+	// Someone else changing the password removes the keypair too.
+	setKeys(2)
+	request("PUT", "/users/password-change", `{"user_id":2,"new_password":"by-admin","encrypted_private_key":"ignored"}`, token, 200)
+	if pk, backup := keysOf(2); pk != nil || backup != nil {
+		t.Fatalf("admin change kept keys: %v %v", pk, backup)
+	}
+	loginAs("normaluser", "by-admin")
+	// Your own change needs the current password and keeps the keypair with
+	// the re-encrypted backup.
+	setKeys(1)
+	request("PUT", "/users/password-change", `{"user_id":1,"new_password":"new-password"}`, token, 400)
+	request("PUT", "/users/password-change", `{"user_id":1,"new_password":"new-password","current_password":"wrong"}`, token, 400)
+	request("PUT", "/users/password-change", `{"user_id":1,"new_password":"new-password","current_password":"old-password","encrypted_private_key":"new-backup"}`, token, 200)
+	if pk, backup := keysOf(1); pk == nil || *pk != "pk" || backup == nil || *backup != "new-backup" {
+		t.Fatalf("self change keys: %v %v", pk, backup)
+	}
 	request("GET", "/users/me", "", token, 401)
 	token = loginAs("superadmin", "new-password")
 	request("DELETE", "/public/unlog", "", token, 200)

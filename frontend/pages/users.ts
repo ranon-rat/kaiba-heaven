@@ -1,6 +1,8 @@
 import { setupPasswordVisibility } from "../lib/ui/password-visibility.js";
 import { configureMessagePassword, storeUnlocked, unlockLocalMessages } from "../lib/crypto/session.js";
 import { saveDeviceVault } from "../lib/crypto/device-vault.js";
+import { isHybridPublicKey, regenerateAccountKeys } from "../lib/crypto/account-keys.js";
+import { rewrapPrivateKey } from "../lib/crypto/keys.js";
 import { Role } from "../lib/api/roles.js";
 import * as api from "../lib/api/users.js";
 import { searchMusic } from "../lib/api/music.js";
@@ -148,6 +150,12 @@ export async function mountUserEditor(viewer: User): Promise<void> {
     }
   }
   passwordForm.hidden = isNew || (viewer.role_id !== Role.Superadmin && target?.id !== viewer.id);
+  const ownPassword = !isNew && target?.id === viewer.id;
+  find<HTMLElement>("#current-password-field").hidden = !ownPassword;
+  find<HTMLInputElement>('[name="current_password"]', passwordForm).required = ownPassword;
+  find<HTMLElement>("#password-keys-note").textContent = ownPassword
+    ? "Your encryption keys and messages are kept."
+    : "This member's encryption keys and direct messages will be deleted.";
   const passwordSignal = pageSignal();
   const dmPasswordForm = find<HTMLFormElement>("#dm-password-form");
   dmPasswordForm.hidden = isNew || target?.id !== viewer.id;
@@ -169,6 +177,31 @@ export async function mountUserEditor(viewer: User): Promise<void> {
       if (passwordSignal.aborted) return;
       dmPasswordForm.reset();
       notice(dmStatus,"Message password updated. Your messages were preserved.","success");
+    });
+  });
+  const keysForm = find<HTMLFormElement>("#account-keys-form");
+  const ownAccount = !isNew && target?.id === viewer.id;
+  keysForm.hidden = !ownAccount;
+  const keysType = find<HTMLElement>("#account-keys-type");
+  const showKeyType = (publicKey: string | null | undefined) => {
+    keysType.textContent = !publicKey ? "Current keys: none."
+      : isHybridPublicKey(publicKey) ? "Current keys: X25519 + ML-KEM-768." : "Current keys: P-256 (old).";
+  };
+  if (ownAccount) {
+    api.getKeyInfo().then(info => showKeyType(info.public_key)).catch(() => { keysType.textContent = ""; });
+  }
+  keysForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (!ownAccount) return;
+    const keysStatus = find<HTMLElement>("#account-keys-status");
+    void submit(keysForm,keysStatus,async () => {
+      const password = String(new FormData(keysForm).get("password") ?? "");
+      if (!confirm("Update your encryption keys? All your direct messages will be deleted. This cannot be undone.")) return;
+      const updated = await regenerateAccountKeys(password);
+      if (passwordSignal.aborted) return;
+      keysForm.reset();
+      showKeyType(updated.public_key);
+      notice(keysStatus,"Keys updated. Open DMs to set a new message password.","success");
     });
   });
   form.addEventListener("submit", (event) => {
@@ -199,8 +232,30 @@ export async function mountUserEditor(viewer: User): Promise<void> {
       if (password !== body.get("confirmation")) {
         throw new Error("The passwords do not match.");
       }
+      let own: { currentPassword: string; encryptedPrivateKey: string | null } | undefined;
+      if (id === viewer.id) {
+        const currentPassword = String(body.get("current_password") ?? "");
+        notice(passwordStatus, "Re-encrypting your keys…");
+        const info = await api.getKeyInfo();
+        let encryptedPrivateKey: string | null = null;
+        if (info.encrypted_private_key) {
+          try {
+            encryptedPrivateKey = await rewrapPrivateKey(info.encrypted_private_key, currentPassword, password);
+          } catch {
+            // Either the current password is wrong (the server will reject it)
+            // or the backup was made with an older password.
+            if (!confirm("The current password could not open your encryption key backup. If the password is correct, continuing deletes your encryption keys and direct messages. Continue?")) {
+              notice(passwordStatus, "Password not changed.", "error");
+              return;
+            }
+          }
+        }
+        own = { currentPassword, encryptedPrivateKey };
+      } else if (!confirm("Changing this password deletes the member's encryption keys and direct messages. Continue?")) {
+        return;
+      }
       notice(passwordStatus, "Verifying…");
-      await api.changePassword(id, password, passwordSignal);
+      await api.changePassword(id, password, passwordSignal, own);
       if (!passwordForm.isConnected || passwordSignal.aborted) {
         return;
       }

@@ -33,11 +33,24 @@ export function disableUser(id: number, disable: boolean): Promise<{ message: st
   return request("/users/disable", { method: "POST", body: { id, disable } });
 }
 
-export async function changePassword(userID: number, newPassword: string, signal?: AbortSignal): Promise<{ message: string }> {
+// For your own account pass currentPassword and the private-key backup
+// re-encrypted with the new password; without the backup the server removes
+// the keypair. Changing someone else's password always removes theirs.
+export async function changePassword(
+  userID: number,
+  newPassword: string,
+  signal?: AbortSignal,
+  own?: { currentPassword: string; encryptedPrivateKey: string | null },
+): Promise<{ message: string }> {
   const proof = await createProof(ProofIntention.ChangePassword, signal);
   return request("/users/password-change", {
     method: "PUT",
-    body: { user_id: userID, new_password: newPassword },
+    body: {
+      user_id: userID,
+      new_password: newPassword,
+      current_password: own?.currentPassword,
+      encrypted_private_key: own?.encryptedPrivateKey ?? undefined,
+    },
     proof, signal,
   });
 }

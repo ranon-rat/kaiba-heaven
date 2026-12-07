@@ -9,30 +9,33 @@ import (
 )
 
 // ChangeHashedPassword implements [users.RepoDB].
-func (u *UserDB) ChangeHashedPassword(updatedBy int, userID int, hash string) error {
+// The password and the key backup change in one statement, so the backup can
+// never end up encrypted with a password the account no longer has.
+func (u *UserDB) ChangeHashedPassword(updatedBy int, userID int, hash string, keyBackup *string) error {
 	query := `
 	UPDATE users
 	SET
 		updated_by=?1,
 		hashed_password=?2,
 		valid_number=valid_number+1,
-		updated_at=CURRENT_TIMESTAMP
-	
+		updated_at=CURRENT_TIMESTAMP,
+		public_key=CASE WHEN ?4 IS NULL THEN NULL ELSE public_key END,
+		encrypted_private_key=CASE WHEN ?4 IS NULL OR public_key IS NULL THEN NULL ELSE ?4 END
 	WHERE 
 		id=?3
 	`
 
-	_, err := u.DB.Exec(query, updatedBy, hash, userID)
+	_, err := u.DB.Exec(query, updatedBy, hash, userID, keyBackup)
 	return err
 }
 
 // ChangePassword implements [users.RepoDB].
-func (u *UserDB) ChangePassword(updatedBy int, userID int, password string) error {
+func (u *UserDB) ChangePassword(updatedBy int, userID int, password string, keyBackup *string) error {
 	hashed, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
 		return err
 	}
-	return u.ChangeHashedPassword(updatedBy, userID, string(hashed))
+	return u.ChangeHashedPassword(updatedBy, userID, string(hashed), keyBackup)
 }
 
 // GetHashedPasswordByUsername implements [users.RepoDB].

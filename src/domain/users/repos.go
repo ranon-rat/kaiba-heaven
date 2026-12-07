@@ -11,8 +11,10 @@ type RepoDB interface {
 	SearchUsers(searchQueries *SearchUser) ([]User, error)
 	UpdateUser(update *UpdateUser) error
 	// security stuff
-	ChangePassword(updatedBy, userID int, password string) error
-	ChangeHashedPassword(updatedBy, userID int, hash string) error
+	// keyBackup is the private-key backup encrypted with the new password.
+	// nil removes the keypair, since the old backup is tied to the old password.
+	ChangePassword(updatedBy, userID int, password string, keyBackup *string) error
+	ChangeHashedPassword(updatedBy, userID int, hash string, keyBackup *string) error
 	//
 	GetHashedPasswordByUsername(username string) (*GetHashedPasswordResponse, error)
 	//

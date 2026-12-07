@@ -1,13 +1,29 @@
+import { ml_kem768 } from "@noble/post-quantum/ml-kem.js";
 import type { KeyInfo } from "../api/types.js";
 import { base64ToBytes, bytesToBase64, randomBytes } from "./base64.js";
 
 const PBKDF2_ITERATIONS = 250_000;
 const SALT_BYTES = 16;
 const IV_BYTES = 12;
+const MLKEM_SEED_BYTES = 64;
+
+// An account identity is a hybrid keypair: X25519 (classical, through
+// WebCrypto) plus ML-KEM-768 (post-quantum, through @noble/post-quantum).
+// Accounts created before the switch still carry a single P-256 key; those
+// keep working with each other but cannot talk to hybrid accounts.
+export interface PrivateIdentity {
+  ecdh: CryptoKey;
+  kem?: { seed: Uint8Array; secretKey: Uint8Array; publicKey: Uint8Array };
+}
+
+export interface PublicIdentity {
+  ecdh: CryptoKey;
+  kem?: Uint8Array;
+}
 
 export interface UnlockedKeys {
   publicKey: string;
-  privateKey: CryptoKey;
+  privateKey: PrivateIdentity;
   passwordKey: CryptoKey;
 }
 
@@ -16,7 +32,8 @@ export interface GeneratedKeys extends UnlockedKeys {
 }
 
 interface PrivateKeyEnvelope {
-  v: 1;
+  // v1: ct is a P-256 pkcs8. v2: ct is a JSON HybridPrivateKey.
+  v: 1 | 2;
   kdf: "PBKDF2-SHA256";
   iterations: number;
   salt: string;
@@ -24,8 +41,35 @@ interface PrivateKeyEnvelope {
   ct: string;
 }
 
+interface HybridPublicKey {
+  v: 2;
+  x25519: JsonWebKey;
+  mlkem768: string;
+}
+
+interface HybridPrivateKey {
+  v: 2;
+  x25519: string;
+  mlkem768_seed: string;
+}
+
 function subtle(): SubtleCrypto {
   return crypto.subtle;
+}
+
+const X25519: Algorithm = { name: "X25519" };
+const P256: EcKeyImportParams = { name: "ECDH", namedCurve: "P-256" };
+
+function algorithmFromJwk(jwk: JsonWebKey): Algorithm {
+  if (jwk.kty === "OKP" && jwk.crv === "X25519") return X25519;
+  if (jwk.kty === "EC" && jwk.crv === "P-256") return P256;
+  throw new Error("Unsupported public key type.");
+}
+
+function kemFromSeed(seed: Uint8Array): NonNullable<PrivateIdentity["kem"]> {
+  if (seed.length !== MLKEM_SEED_BYTES) throw new Error("Invalid ML-KEM seed.");
+  const { secretKey, publicKey } = ml_kem768.keygen(seed);
+  return { seed, secretKey, publicKey };
 }
 
 async function derivePasswordKey(
@@ -49,17 +93,43 @@ async function derivePasswordKey(
   );
 }
 
+async function serializePrivate(identity: PrivateIdentity): Promise<Uint8Array<ArrayBuffer>> {
+  const pkcs8 = new Uint8Array(await subtle().exportKey("pkcs8", identity.ecdh));
+  if (!identity.kem) return pkcs8;
+  const value: HybridPrivateKey = {
+    v: 2,
+    x25519: bytesToBase64(pkcs8),
+    mlkem768_seed: bytesToBase64(identity.kem.seed),
+  };
+  return new TextEncoder().encode(JSON.stringify(value));
+}
+
+async function deserializePrivate(bytes: Uint8Array<ArrayBuffer>, hybrid: boolean): Promise<PrivateIdentity> {
+  if (!hybrid) {
+    return { ecdh: await subtle().importKey("pkcs8", bytes, P256, true, ["deriveBits"]) };
+  }
+  const value = JSON.parse(new TextDecoder().decode(bytes)) as HybridPrivateKey;
+  if (value.v !== 2 || typeof value.x25519 !== "string" || typeof value.mlkem768_seed !== "string") {
+    throw new Error("Unsupported private key format.");
+  }
+  return {
+    ecdh: await subtle().importKey("pkcs8", base64ToBytes(value.x25519), X25519, true, ["deriveBits"]),
+    kem: kemFromSeed(base64ToBytes(value.mlkem768_seed)),
+  };
+}
+
 async function encryptPrivateKey(
-  privateKey: CryptoKey,
+  privateKey: PrivateIdentity,
   password: string,
 ): Promise<{ encryptedPrivateKey: string; passwordKey: CryptoKey }> {
-  const pkcs8 = await subtle().exportKey("pkcs8", privateKey);
+  const plaintext = await serializePrivate(privateKey);
   const salt = randomBytes(SALT_BYTES);
   const iv = randomBytes(IV_BYTES);
   const passwordKey = await derivePasswordKey(password, salt, PBKDF2_ITERATIONS);
-  const ciphertext = await subtle().encrypt({ name: "AES-GCM", iv }, passwordKey, pkcs8);
+  const ciphertext = await subtle().encrypt({ name: "AES-GCM", iv }, passwordKey, plaintext);
+  plaintext.fill(0);
   const envelope: PrivateKeyEnvelope = {
-    v: 1,
+    v: privateKey.kem ? 2 : 1,
     kdf: "PBKDF2-SHA256",
     iterations: PBKDF2_ITERATIONS,
     salt: bytesToBase64(salt),
@@ -72,42 +142,48 @@ async function encryptPrivateKey(
 async function decryptPrivateKey(
   envelopeValue: string,
   password: string,
-): Promise<{ privateKey: CryptoKey; passwordKey: CryptoKey }> {
+): Promise<{ privateKey: PrivateIdentity; passwordKey: CryptoKey }> {
   const envelope = JSON.parse(envelopeValue) as PrivateKeyEnvelope;
-  if (envelope.v !== 1 || envelope.kdf !== "PBKDF2-SHA256") {
+  if ((envelope.v !== 1 && envelope.v !== 2) || envelope.kdf !== "PBKDF2-SHA256") {
     throw new Error("Unsupported private key format.");
   }
   const salt = base64ToBytes(envelope.salt);
   const passwordKey = await derivePasswordKey(password, salt, envelope.iterations);
-  const plaintext = await subtle().decrypt(
+  const plaintext = new Uint8Array(await subtle().decrypt(
     { name: "AES-GCM", iv: base64ToBytes(envelope.iv) },
     passwordKey,
     base64ToBytes(envelope.ct),
-  );
-  const privateKey = await subtle().importKey(
-    "pkcs8",
-    plaintext,
-    { name: "ECDH", namedCurve: "P-256" },
-    true,
-    ["deriveBits"],
-  );
-  return { privateKey, passwordKey };
+  ));
+  try {
+    return { privateKey: await deserializePrivate(plaintext, envelope.v === 2), passwordKey };
+  } finally {
+    plaintext.fill(0);
+  }
 }
 
 export async function generateKeys(password: string): Promise<GeneratedKeys> {
-  const pair = await subtle().generateKey(
-    { name: "ECDH", namedCurve: "P-256" },
-    true,
-    ["deriveBits"],
-  );
-  const publicJwk = await subtle().exportKey("jwk", pair.publicKey);
-  const { encryptedPrivateKey, passwordKey } = await encryptPrivateKey(pair.privateKey, password);
+  const pair = await subtle().generateKey(X25519, true, ["deriveBits"]) as CryptoKeyPair;
+  const kem = kemFromSeed(randomBytes(MLKEM_SEED_BYTES));
+  const privateKey: PrivateIdentity = { ecdh: pair.privateKey, kem };
+  const publicValue: HybridPublicKey = {
+    v: 2,
+    x25519: await subtle().exportKey("jwk", pair.publicKey),
+    mlkem768: bytesToBase64(kem.publicKey),
+  };
+  const { encryptedPrivateKey, passwordKey } = await encryptPrivateKey(privateKey, password);
   return {
-    publicKey: JSON.stringify(publicJwk),
-    privateKey: pair.privateKey,
+    publicKey: JSON.stringify(publicValue),
+    privateKey,
     passwordKey,
     encryptedPrivateKey,
   };
+}
+
+// Re-encrypts the server backup of the private key for a password change.
+// Throws if the current password cannot open the backup.
+export async function rewrapPrivateKey(encryptedPrivateKey: string, currentPassword: string, newPassword: string): Promise<string> {
+  const { privateKey } = await decryptPrivateKey(encryptedPrivateKey, currentPassword);
+  return (await encryptPrivateKey(privateKey, newPassword)).encryptedPrivateKey;
 }
 
 export async function unlockKeys(password: string, keyInfo: KeyInfo): Promise<UnlockedKeys> {
@@ -122,30 +198,33 @@ export async function unlockKeys(password: string, keyInfo: KeyInfo): Promise<Un
   };
 }
 
-export async function importPublicKey(publicKey: string): Promise<CryptoKey> {
-  const jwk = JSON.parse(publicKey) as JsonWebKey;
-  return subtle().importKey(
-    "jwk",
-    jwk,
-    { name: "ECDH", namedCurve: "P-256" },
-    false,
-    [],
-  );
+export async function importPublicKey(publicKey: string): Promise<PublicIdentity> {
+  const value = JSON.parse(publicKey) as JsonWebKey | HybridPublicKey;
+  if ("v" in value && value.v === 2) {
+    const kem = base64ToBytes(value.mlkem768);
+    if (kem.length !== ml_kem768.lengths.publicKey) throw new Error("Invalid ML-KEM public key.");
+    return {
+      ecdh: await subtle().importKey("jwk", value.x25519, algorithmFromJwk(value.x25519), true, []),
+      kem,
+    };
+  }
+  // Legacy single-key accounts published a bare P-256 JWK.
+  const jwk = value as JsonWebKey;
+  return { ecdh: await subtle().importKey("jwk", jwk, algorithmFromJwk(jwk), true, []) };
 }
 
-export async function exportPrivateKey(privateKey: CryptoKey): Promise<string> {
-  const pkcs8 = await subtle().exportKey("pkcs8", privateKey);
-  return bytesToBase64(new Uint8Array(pkcs8));
+// Used by the device vault. Legacy identities stay a bare base64 pkcs8 string;
+// hybrid identities are the JSON HybridPrivateKey.
+export async function exportPrivateKey(privateKey: PrivateIdentity): Promise<string> {
+  const bytes = await serializePrivate(privateKey);
+  const value = privateKey.kem ? new TextDecoder().decode(bytes) : bytesToBase64(bytes);
+  bytes.fill(0);
+  return value;
 }
 
-export async function importPrivateKey(pkcs8Base64: string): Promise<CryptoKey> {
-  return subtle().importKey(
-    "pkcs8",
-    base64ToBytes(pkcs8Base64),
-    { name: "ECDH", namedCurve: "P-256" },
-    true,
-    ["deriveBits"],
-  );
+export async function importPrivateKey(value: string): Promise<PrivateIdentity> {
+  if (value.startsWith("{")) return deserializePrivate(new TextEncoder().encode(value), true);
+  return deserializePrivate(base64ToBytes(value), false);
 }
 
 export async function exportPasswordKey(passwordKey: CryptoKey): Promise<string> {

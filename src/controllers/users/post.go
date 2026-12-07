@@ -5,6 +5,7 @@ import (
 	"github.com/ranon-rat/kaiba-heaven/src/domain/roles"
 	"github.com/ranon-rat/kaiba-heaven/src/domain/users"
 	globalsH "github.com/ranon-rat/kaiba-heaven/src/helpers/globals"
+	"golang.org/x/crypto/bcrypt"
 )
 
 // [POST] /users/new-user
@@ -104,12 +105,38 @@ func PostPasswordChange(c fiber.Ctx) error {
 	gotoNext:
 		fallthrough
 	case roles.RoleSuperAdmin:
-		err := uDB.ChangePassword(requestingUser.ID, passwordChange.UserID, passwordChange.NewPassword)
+		oldKeys, err := uDB.GetKeysInfo(userToChange.ID)
 		if err != nil {
+			return globalsH.ErrorDB(c, err)
+		}
+		// Changing your own password needs the current one, and keeps the
+		// keypair through the backup the browser re-encrypted. When someone
+		// else changes it, the backup cannot be re-encrypted, so the keypair
+		// is removed (keyBackup stays nil).
+		var keyBackup *string
+		if userToChange.ID == requestingUser.ID {
+			h, err := uDB.GetHashedPasswordByUsername(userToChange.Username)
+			if err != nil {
+				return globalsH.ErrorDB(c, err)
+			}
+			if bcrypt.CompareHashAndPassword([]byte(h.HashedPassword), []byte(passwordChange.CurrentPassword)) != nil {
+				return globalsH.ManageErrors(c,
+					fiber.StatusBadRequest, "current password is not valid", nil)
+			}
+			if passwordChange.EncryptedPrivateKey != nil && *passwordChange.EncryptedPrivateKey != "" {
+				keyBackup = passwordChange.EncryptedPrivateKey
+			}
+		}
+		if err := uDB.ChangePassword(requestingUser.ID, userToChange.ID, passwordChange.NewPassword, keyBackup); err != nil {
 			return globalsH.ManageErrors(c,
 				fiber.StatusInternalServerError, "internal server error", err)
 		}
-		uCache.Delete(passwordChange.UserID)
+		uCache.Delete(userToChange.ID)
+		if keyBackup == nil {
+			if err := deleteConversations(oldKeys); err != nil {
+				return globalsH.ErrorDB(c, err)
+			}
+		}
 	}
 	return c.JSON(fiber.Map{"message": "done"})
 }
@@ -297,4 +324,16 @@ func PutKeyInfo(c fiber.Ctx) error {
 	return c.JSON(fiber.Map{
 		"message": "done",
 	})
+}
+
+// deleteConversations removes the DMs and cipher keys tied to a keypair that
+// was just removed; nobody can decrypt them anymore.
+func deleteConversations(oldKeys *users.KeyInfo) error {
+	if mDB == nil || oldKeys.PublicKey == nil || *oldKeys.PublicKey == "" {
+		return nil
+	}
+	if err := mDB.DeleteCipherKeys(oldKeys.ID); err != nil {
+		return err
+	}
+	return mDB.DeleteDirectMessages(oldKeys.ID)
 }

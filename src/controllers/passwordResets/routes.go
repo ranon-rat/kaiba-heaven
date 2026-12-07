@@ -32,9 +32,23 @@ func ValidatePasswordReset(c fiber.Ctx) error {
 		return globalsH.ManageErrors(c, fiber.StatusForbidden, "You are not authorized to validate this password reset", nil)
 	}
 
-	err = uDB.ChangeHashedPassword(userLocal.ID, passwordReset.UserID, passwordReset.HashedPassword)
+	oldKeys, err := uDB.GetKeysInfo(passwordReset.UserID)
 	if err != nil {
 		return globalsH.ErrorDB(c, err)
+	}
+	// The old key backup is tied to the old password, so the keypair is
+	// removed together with the conversations nobody can decrypt anymore.
+	err = uDB.ChangeHashedPassword(userLocal.ID, passwordReset.UserID, passwordReset.HashedPassword, nil)
+	if err != nil {
+		return globalsH.ErrorDB(c, err)
+	}
+	if mDB != nil && oldKeys.PublicKey != nil && *oldKeys.PublicKey != "" {
+		if err := mDB.DeleteCipherKeys(passwordReset.UserID); err != nil {
+			return globalsH.ErrorDB(c, err)
+		}
+		if err := mDB.DeleteDirectMessages(passwordReset.UserID); err != nil {
+			return globalsH.ErrorDB(c, err)
+		}
 	}
 	err = prDB.DeletePasswordReset(id)
 	if err != nil {

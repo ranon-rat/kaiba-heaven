@@ -33,4 +33,9 @@ type LoginAnswer struct {
 type PasswordChange struct {
 	UserID      int    `json:"user_id"`
 	NewPassword string `json:"new_password"`
+	// Required when users change their own password.
+	CurrentPassword string `json:"current_password"`
+	// Private-key backup re-encrypted by the browser with the new password.
+	// Only accepted on a self change; without it the keypair is removed.
+	EncryptedPrivateKey *string `json:"encrypted_private_key"`
 }
